@@ -78,7 +78,6 @@ export async function uploadAfterPhoto(input: {
   machineId: string;
   localUri: string;
   capturedAt: string;
-  storagePathMode?: "legacy" | "per_machine";
 }): Promise<{
   storagePath: string;
   databaseId: string;
@@ -119,7 +118,6 @@ export async function uploadAfterPhoto(input: {
     };
   });
 }
-
 
 export async function deleteLocalMedia(uri: string | null): Promise<void> {
   if (!uri) {

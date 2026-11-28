@@ -17,20 +17,11 @@ import {
 import { useCurrentLocation } from "../maps/useCurrentLocation";
 import { useServiceVisit } from "./ServiceVisitProvider";
 
-type Props = {
-  mode: "legacy" | "unified";
-};
+export default function ArrivalStep() {
+  const { unifiedVisit, completeUnifiedArrival, retryUnifiedArrivalSync } =
+    useServiceVisit();
 
-export default function ArrivalStep({ mode }: Props) {
-  const {
-    activeVisit,
-    unifiedVisit,
-    completeArrival,
-    completeUnifiedArrival,
-    retryUnifiedArrivalSync,
-  } = useServiceVisit();
-
-  const visit = mode === "unified" ? unifiedVisit : activeVisit;
+  const visit = unifiedVisit;
 
   const {
     position,
@@ -71,8 +62,7 @@ export default function ArrivalStep({ mode }: Props) {
   }
 
   const arrivalPendingSync =
-    mode === "unified" &&
-    unifiedVisit?.currentStep === "arrival" &&
+    unifiedVisit.currentStep === "arrival" &&
     unifiedVisit.arrivalVerification !== null;
 
   const radius = visit.target.geofenceRadiusMeters;
@@ -146,10 +136,7 @@ export default function ArrivalStep({ mode }: Props) {
     setErrorMessage(null);
 
     try {
-      const confirmArrival =
-        mode === "unified" ? completeUnifiedArrival : completeArrival;
-
-      await confirmArrival({
+      await completeUnifiedArrival({
         method: "geofence",
         driverPosition: position,
         targetPosition,
@@ -176,10 +163,7 @@ export default function ArrivalStep({ mode }: Props) {
     setErrorMessage(null);
 
     try {
-      const confirmArrival =
-        mode === "unified" ? completeUnifiedArrival : completeArrival;
-
-      await confirmArrival({
+      await completeUnifiedArrival({
         method: "manual_override",
         driverPosition: position,
         targetPosition,

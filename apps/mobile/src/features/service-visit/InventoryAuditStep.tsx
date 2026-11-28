@@ -146,7 +146,7 @@ export default function InventoryAuditStep() {
   const displayedErrorMessage =
     errorMessage || (!submitting ? savedAuditErrorMessage : null);
 
-  const hasLegacyAuditWithoutConfiguration =
+  const hasAuditWithoutConfiguration =
     hasUnfinishedAudit && !savedAudit.configuredProducts?.length;
 
   const configuredProductIds = new Set(
@@ -157,10 +157,8 @@ export default function InventoryAuditStep() {
     hasUnfinishedAudit &&
     savedAudit.items.some((item) => !configuredProductIds.has(item.productId));
 
-  // A legacy audit may attempt validated recovery.
-  // A snapshot-bearing audit with missing products remains protected.
   const hasUnsafeAuditRecovery =
-    !hasLegacyAuditWithoutConfiguration && hasMissingSavedProducts;
+    !hasAuditWithoutConfiguration && hasMissingSavedProducts;
 
   useEffect(() => {
     let cancelled = false;
@@ -625,11 +623,11 @@ export default function InventoryAuditStep() {
         </View>
       ) : null}
 
-      {hasLegacyAuditWithoutConfiguration ? (
+      {hasAuditWithoutConfiguration ? (
         <View style={styles.warningCard}>
           <Text style={styles.warningText}>
-            This audit was saved by an older app version. Your original
-            quantities are preserved. Retry will check whether the saved
+            This unfinished inventory audit has no saved product configuration.
+            Your original quantities are preserved. Retry will verify that the
             quantities match the available product packaging. If verification
             fails, manager reconciliation will be required.
           </Text>

@@ -3,28 +3,27 @@ import { useCallback } from "react";
 import { deleteLocalSignature } from "../features/service-visit/service-signature.service";
 import type {
   SaveSignatureInput,
-  ServiceVisit,
   UpdateMediaUploadInput,
 } from "../features/service-visit/service-visit.types";
 import type { MultiMachineServiceVisit } from "../features/service-visit/multi-machine-visit.types";
 
-type ConfirmableVisit = ServiceVisit | MultiMachineServiceVisit;
+type CommitVisitMutation = (
+  mutation: (
+    currentVisit: MultiMachineServiceVisit,
+  ) => MultiMachineServiceVisit | Promise<MultiMachineServiceVisit>,
+) => Promise<MultiMachineServiceVisit>;
 
-type CommitVisitMutation<TVisit extends ConfirmableVisit> = (
-  mutation: (currentVisit: TVisit) => TVisit | Promise<TVisit>,
-) => Promise<TVisit>;
-
-type UseClientConfirmationParams<TVisit extends ConfirmableVisit> = {
-  commitVisitMutation: CommitVisitMutation<TVisit>;
+type UseClientConfirmationParams = {
+  commitVisitMutation: CommitVisitMutation;
   setErrorMessage: (message: string | null) => void;
 };
 
-export function useClientConfirmation<TVisit extends ConfirmableVisit>({
+export function useClientConfirmation({
   commitVisitMutation,
   setErrorMessage,
-}: UseClientConfirmationParams<TVisit>) {
+}: UseClientConfirmationParams) {
   const saveSignature = useCallback(
-    async (input: SaveSignatureInput): Promise<TVisit> => {
+    async (input: SaveSignatureInput): Promise<MultiMachineServiceVisit> => {
       if (!input.localUri.trim()) {
         throw new Error("The locally stored signature is missing.");
       }
@@ -40,11 +39,6 @@ export function useClientConfirmation<TVisit extends ConfirmableVisit>({
           currentVisit.status !== "in_progress" ||
           currentVisit.currentStep !== "summary"
         ) {
-          throw new Error(
-            "A signature can only be captured during Review & Complete.",
-          );
-        }
-        if (currentVisit.currentStep !== "summary") {
           throw new Error(
             "A signature can only be captured during Review & Complete.",
           );
@@ -71,7 +65,7 @@ export function useClientConfirmation<TVisit extends ConfirmableVisit>({
           },
 
           updatedAt: new Date().toISOString(),
-        } as TVisit;
+        };
       });
 
       if (previousLocalUri && previousLocalUri !== input.localUri) {
@@ -88,7 +82,10 @@ export function useClientConfirmation<TVisit extends ConfirmableVisit>({
   );
 
   const updateSignatureUpload = useCallback(
-    (localUri: string, input: UpdateMediaUploadInput): Promise<TVisit> =>
+    (
+      localUri: string,
+      input: UpdateMediaUploadInput,
+    ): Promise<MultiMachineServiceVisit> =>
       commitVisitMutation((currentVisit) => {
         const signature = currentVisit.clientConfirmation.signature;
 
@@ -125,47 +122,48 @@ export function useClientConfirmation<TVisit extends ConfirmableVisit>({
           },
 
           updatedAt: new Date().toISOString(),
-        } as TVisit;
+        };
       }),
     [commitVisitMutation],
   );
 
-  const removeSignature = useCallback(async (): Promise<TVisit> => {
-    let removedLocalUri: string | null = null;
+  const removeSignature =
+    useCallback(async (): Promise<MultiMachineServiceVisit> => {
+      let removedLocalUri: string | null = null;
 
-    const updatedVisit = await commitVisitMutation((currentVisit) => {
-      if (currentVisit.currentStep !== "summary") {
-        throw new Error("The signature cannot be changed now.");
-      }
+      const updatedVisit = await commitVisitMutation((currentVisit) => {
+        if (currentVisit.currentStep !== "summary") {
+          throw new Error("The signature cannot be changed now.");
+        }
 
-      const signature = currentVisit.clientConfirmation.signature;
+        const signature = currentVisit.clientConfirmation.signature;
 
-      if (signature?.uploadStatus === "uploaded") {
-        throw new Error("An uploaded client signature cannot be removed.");
-      }
+        if (signature?.uploadStatus === "uploaded") {
+          throw new Error("An uploaded client signature cannot be removed.");
+        }
 
-      removedLocalUri = signature?.localUri ?? null;
+        removedLocalUri = signature?.localUri ?? null;
 
-      return {
-        ...currentVisit,
+        return {
+          ...currentVisit,
 
-        clientConfirmation: {
-          signature: null,
-          confirmedAt: null,
-        },
+          clientConfirmation: {
+            signature: null,
+            confirmedAt: null,
+          },
 
-        updatedAt: new Date().toISOString(),
-      } as TVisit;
-    });
+          updatedAt: new Date().toISOString(),
+        };
+      });
 
-    await deleteLocalSignature(removedLocalUri).catch((error: unknown) => {
-      console.warn("Unable to remove local signature:", error);
-    });
+      await deleteLocalSignature(removedLocalUri).catch((error: unknown) => {
+        console.warn("Unable to remove local signature:", error);
+      });
 
-    setErrorMessage(null);
+      setErrorMessage(null);
 
-    return updatedVisit;
-  }, [commitVisitMutation, setErrorMessage]);
+      return updatedVisit;
+    }, [commitVisitMutation, setErrorMessage]);
 
   return {
     saveSignature,

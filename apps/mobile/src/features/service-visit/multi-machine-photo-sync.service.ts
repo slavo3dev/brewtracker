@@ -68,7 +68,8 @@ export async function syncMultiMachinePhotos({
     for (const photo of machine.beforePhotos) {
       let claimedAttemptId: string | null = null;
       let remoteUploadSucceeded = false;
-      let uploadedResult: Awaited<ReturnType<typeof uploadBeforePhoto>> | null = null;
+      let uploadedResult: Awaited<ReturnType<typeof uploadBeforePhoto>> | null =
+        null;
       if (photo.uploadStatus === "uploading") {
         result.skippedUploading += 1;
         continue;
@@ -202,9 +203,9 @@ export async function syncMultiMachinePhotos({
 
     let claimedAfterAttemptId: string | null = null;
     let remoteAfterUploadSucceeded = false;
-    let uploadedAfterResult:
-      | Awaited<ReturnType<typeof uploadAfterPhoto>>
-      | null = null;
+    let uploadedAfterResult: Awaited<
+      ReturnType<typeof uploadAfterPhoto>
+    > | null = null;
 
     if (afterPhoto?.uploadStatus === "uploading") {
       result.skippedUploading += 1;
@@ -251,7 +252,6 @@ export async function syncMultiMachinePhotos({
         machineId: machine.machineId,
         localUri: claimedPhoto.localUri,
         capturedAt: claimedPhoto.capturedAt,
-        storagePathMode: "per_machine",
       });
 
       remoteAfterUploadSucceeded = true;
@@ -281,18 +281,14 @@ export async function syncMultiMachinePhotos({
         claimedAfterAttemptId
       ) {
         try {
-          await updateAfterPhoto(
-            machine.machineId,
-            afterPhoto.localUri,
-            {
-              uploadStatus: "uploaded",
-              uploadAttemptId: claimedAfterAttemptId,
-              storagePath: uploadedAfterResult.storagePath,
-              databaseId: uploadedAfterResult.databaseId,
-              uploadedAt: new Date().toISOString(),
-              uploadError: null,
-            },
-          );
+          await updateAfterPhoto(machine.machineId, afterPhoto.localUri, {
+            uploadStatus: "uploaded",
+            uploadAttemptId: claimedAfterAttemptId,
+            storagePath: uploadedAfterResult.storagePath,
+            databaseId: uploadedAfterResult.databaseId,
+            uploadedAt: new Date().toISOString(),
+            uploadError: null,
+          });
 
           result.uploaded += 1;
         } catch (retryError) {

@@ -1,12 +1,6 @@
-import {
-  loadClientInventoryProducts,
-} from "./inventory-audit.service";
-import {
-  recoverLegacyAuditConfiguration,
-} from "./inventory-audit-recovery";
-import type {
-  MultiMachineServiceVisit,
-} from "./multi-machine-visit.types";
+import { loadClientInventoryProducts } from "./inventory-audit.service";
+import { recoverInventoryAuditConfiguration } from "./inventory-audit-recovery";
+import type { MultiMachineServiceVisit } from "./multi-machine-visit.types";
 
 export async function prepareUnifiedInventoryAuditRetry(
   visit: MultiMachineServiceVisit,
@@ -32,11 +26,9 @@ export async function prepareUnifiedInventoryAuditRetry(
     return visit;
   }
 
-  const availableProducts = await loadClientInventoryProducts(
-    visit.clientId,
-  );
+  const availableProducts = await loadClientInventoryProducts(visit.clientId);
 
-  const recoveredProducts = recoverLegacyAuditConfiguration(
+  const recoveredProducts = recoverInventoryAuditConfiguration(
     audit,
     availableProducts,
   );

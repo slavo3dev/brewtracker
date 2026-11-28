@@ -18,18 +18,8 @@ import {
 } from "./before-photo.service";
 import { useServiceVisit } from "./ServiceVisitProvider";
 import { PhotoUploadNotEligibleError } from "./state/multi-machine-photo-claim";
-import type {
-  BeforePhotoKind,
-  BeforePhotoRecord,
-  ServiceVisit,
-} from "./service-visit.types";
+import type { BeforePhotoKind, BeforePhotoRecord } from "./service-visit.types";
 import type { MultiMachineServiceVisit } from "./multi-machine-visit.types";
-
-function isUnifiedVisit(
-  visit: ServiceVisit | MultiMachineServiceVisit,
-): visit is MultiMachineServiceVisit {
-  return "schemaVersion" in visit && visit.schemaVersion === 2;
-}
 
 type CaptureState = "overview" | "camera" | "preview" | "saving";
 
@@ -221,9 +211,8 @@ export default function BeforePhotosStep() {
     setUploadingKind(kind);
 
     let claimedAttemptId: string | null = null;
-    let uploadedResult:
-      | Awaited<ReturnType<typeof uploadBeforePhoto>>
-      | null = null;
+    let uploadedResult: Awaited<ReturnType<typeof uploadBeforePhoto>> | null =
+      null;
 
     const updateUpload = async (
       input: Parameters<typeof unifiedBeforePhotos.updateBeforePhotoUpload>[3],

@@ -71,8 +71,7 @@ export default function StopDetailsScreen({
     retry: retryLocation,
   } = useCurrentLocation();
 
-  const { activeVisit, unifiedVisit, startUnifiedVisit, isVisitForStop } =
-    useServiceVisit();
+  const { unifiedVisit, startUnifiedVisit, isVisitForStop } = useServiceVisit();
 
   const [startingService, setStartingService] = useState(false);
 
@@ -81,30 +80,23 @@ export default function StopDetailsScreen({
   const hasVisitForThisStop = isVisitForStop(stop.id);
 
   const hasUnsyncedCompletedVisit =
-    (activeVisit?.status === "completed" &&
-      activeVisit.summary.syncStatus !== "synced") ||
-    (unifiedVisit?.status === "completed" &&
-      unifiedVisit.summary.syncStatus !== "synced");
+    unifiedVisit?.status === "completed" &&
+    unifiedVisit.summary.syncStatus !== "synced";
 
-  const hasDifferentActiveVisit = [activeVisit, unifiedVisit].some(
-    (visit) =>
-      visit !== null &&
-      visit.stopId !== stop.id &&
-      (visit.status === "in_progress" ||
-        (visit.status === "completed" &&
-          visit.summary.syncStatus !== "synced")),
-  );
+  const hasDifferentActiveVisit =
+    unifiedVisit !== null &&
+    unifiedVisit.stopId !== stop.id &&
+    (unifiedVisit.status === "in_progress" ||
+      (unifiedVisit.status === "completed" &&
+        unifiedVisit.summary.syncStatus !== "synced"));
 
   const isCompletedStop = stop.status === "completed";
   const isSkippedStop = stop.status === "skipped";
 
   const canRetrySyncForThisStop =
-    (activeVisit?.stopId === stop.id &&
-      activeVisit.status === "completed" &&
-      activeVisit.summary.syncStatus !== "synced") ||
-    (unifiedVisit?.stopId === stop.id &&
-      unifiedVisit.status === "completed" &&
-      unifiedVisit.summary.syncStatus !== "synced");
+    unifiedVisit?.stopId === stop.id &&
+    unifiedVisit.status === "completed" &&
+    unifiedVisit.summary.syncStatus !== "synced";
 
   const cannotStartService =
     !canRetrySyncForThisStop && (isCompletedStop || isSkippedStop);

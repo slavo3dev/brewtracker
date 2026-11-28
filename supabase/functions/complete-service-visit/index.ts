@@ -20,17 +20,13 @@ const WEB_APP_URL = Deno.env.get("WEB_APP_URL");
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
 type CompletionPayload = {
+  schemaVersion: 2;
   sourceVisitId: string;
-
   routeId: string;
   stopId: string;
   clientId: string;
-  machineId?: string;
-  schemaVersion?: 2;
   completedBy: string;
-
   completedAt: string;
-
   visitSummary: VisitSummary;
 };
 
@@ -46,20 +42,6 @@ type VisitSummaryRestockDrop = {
   items: VisitSummaryInventoryItem[];
 } | null;
 
-type MachineServiceOutcome = "refilled" | "not_needed" | "unable_to_refill";
-
-type VisitSummaryMachineRefill =
-  | {
-      recordType: "confirmation";
-      outcome: MachineServiceOutcome;
-      reason: string | null;
-    }
-  | {
-      recordType?: "legacy";
-      items: VisitSummaryInventoryItem[];
-    }
-  | null;
-
 type VisitSummaryReserveAfterItem = {
   productId: string;
   reserveAfterQuantity: number;
@@ -72,7 +54,6 @@ type VisitSummaryReserveAfter = {
 
 type VisitSummary = Record<string, unknown> & {
   restockDrop?: VisitSummaryRestockDrop;
-  machineRefill?: VisitSummaryMachineRefill;
   reserveAfter?: VisitSummaryReserveAfter;
 };
 
@@ -115,22 +96,11 @@ function formatQuantity(quantity: number, unit: string): string {
 
 function createInventorySummaryHtml(visitSummary: VisitSummary): string {
   const deliveredItems = visitSummary.restockDrop?.items ?? [];
-
-  const machineRefill = visitSummary.machineRefill;
-
-  const isLegacyRefill = machineRefill != null && "items" in machineRefill;
-
-  const machineRefillItems = isLegacyRefill ? machineRefill.items : [];
-
   const reserveAfterItems = visitSummary.reserveAfter?.items ?? [];
 
   const productIds = new Set<string>();
 
   for (const item of deliveredItems) {
-    productIds.add(item.productId);
-  }
-
-  for (const item of machineRefillItems) {
     productIds.add(item.productId);
   }
 
@@ -144,30 +114,21 @@ function createInventorySummaryHtml(visitSummary: VisitSummary): string {
         (item) => item.productId === productId,
       );
 
-      const refillItem = machineRefillItems.find(
-        (item) => item.productId === productId,
-      );
-
       const reserveAfter = reserveAfterItems.find(
         (item) => item.productId === productId,
       );
 
-      const product = delivered ?? refillItem;
-
-      if (!product && !reserveAfter) {
+      if (!delivered && !reserveAfter) {
         return "";
       }
 
       const normalizedUnit =
-        delivered?.normalizedUnit ??
-        refillItem?.normalizedUnit ??
-        reserveAfter?.normalizedUnit ??
-        "";
+        delivered?.normalizedUnit ?? reserveAfter?.normalizedUnit ?? "";
 
-      const sku = product?.sku ? ` · ${escapeHtml(product.sku)}` : "";
+      const sku = delivered?.sku ? ` · ${escapeHtml(delivered.sku)}` : "";
 
-      const productName = product
-        ? escapeHtml(product.name)
+      const productName = delivered
+        ? escapeHtml(delivered.name)
         : escapeHtml(productId);
 
       return `
@@ -183,19 +144,6 @@ function createInventorySummaryHtml(visitSummary: VisitSummary): string {
                   Delivered to client:
                   <strong>
                     ${formatQuantity(delivered.actualQuantity, normalizedUnit)}
-                  </strong>
-                </p>
-              `
-              : ""
-          }
-
-          ${
-            refillItem
-              ? `
-                <p style="margin: 4px 0;">
-                  Machine refill:
-                  <strong>
-                    ${formatQuantity(refillItem.actualQuantity, normalizedUnit)}
                   </strong>
                 </p>
               `
@@ -223,59 +171,15 @@ function createInventorySummaryHtml(visitSummary: VisitSummary): string {
     .filter(Boolean)
     .join("");
 
-  let machineServiceHtml = "";
-
-  if (
-    machineRefill &&
-    "recordType" in machineRefill &&
-    machineRefill.recordType === "confirmation"
-  ) {
-    const outcomeLabels: Record<MachineServiceOutcome, string> = {
-      refilled: "Refilled",
-      not_needed: "Not needed",
-      unable_to_refill: "Unable to refill",
-    };
-
-    const outcomeLabel = outcomeLabels[machineRefill.outcome];
-
-    const reasonHtml =
-      machineRefill.outcome === "unable_to_refill" && machineRefill.reason
-        ? `
-          <p style="margin: 4px 0;">
-            Reason:
-            <strong>${escapeHtml(machineRefill.reason)}</strong>
-          </p>
-        `
-        : "";
-
-    machineServiceHtml = `
-      <div style="margin-top: 24px;">
-        <h2>Machine service</h2>
-        <p style="margin: 4px 0;">
-          Status: <strong>${outcomeLabel}</strong>
-        </p>
-        ${reasonHtml}
-      </div>
-    `;
-  }
-
-  if (!productHtml && !machineServiceHtml) {
+  if (!productHtml) {
     return "";
   }
 
   return `
-    ${
-      productHtml
-        ? `
-          <div style="margin-top: 24px;">
-            <h2>Inventory summary</h2>
-            ${productHtml}
-          </div>
-        `
-        : ""
-    }
-
-    ${machineServiceHtml}
+    <div style="margin-top: 24px;">
+      <h2>Inventory summary</h2>
+      ${productHtml}
+    </div>
   `;
 }
 
@@ -334,7 +238,9 @@ async function loadMultiMachinePersistedSummary(
     data.machine_id !== null ||
     data.completed_by !== payload.completedBy
   ) {
-    throw new Error("Persisted multi-machine summary does not match the visit.");
+    throw new Error(
+      "Persisted multi-machine summary does not match the visit.",
+    );
   }
 
   if (
@@ -411,33 +317,35 @@ function createMultiMachineNotificationHtml(
   const inventoryHtml = createInventorySummaryHtml(summary.summary);
   const machinesHtml = createMultiMachineEmailHtml(machines);
 
-  const photoSections = machineIds.map((machineId, index) => {
-    const machinePhotos = photos.filter(
-      (photo) => photo.machineId === machineId,
-    );
+  const photoSections = machineIds
+    .map((machineId, index) => {
+      const machinePhotos = photos.filter(
+        (photo) => photo.machineId === machineId,
+      );
 
-    if (machinePhotos.length === 0) {
-      return "";
-    }
+      if (machinePhotos.length === 0) {
+        return "";
+      }
 
-    const links = machinePhotos
-      .sort((a, b) =>
-        a.stage.localeCompare(b.stage) ||
-        a.kind.localeCompare(b.kind)
-      )
-      .map((photo) => {
-        const label = escapeHtml(`${photo.stage} — ${photo.kind}`);
-        const url = escapeHtml(photo.url);
+      const links = machinePhotos
+        .sort(
+          (a, b) =>
+            a.stage.localeCompare(b.stage) || a.kind.localeCompare(b.kind),
+        )
+        .map((photo) => {
+          const label = escapeHtml(`${photo.stage} — ${photo.kind}`);
+          const url = escapeHtml(photo.url);
 
-        return `<li><a href="${url}">${label}</a></li>`;
-      })
-      .join("");
+          return `<li><a href="${url}">${label}</a></li>`;
+        })
+        .join("");
 
-    return `
+      return `
       <h3>Machine ${index + 1} — Photos</h3>
       <ul>${links}</ul>
     `;
-  }).join("");
+    })
+    .join("");
 
   return `
     <h1>Service visit completed</h1>
@@ -445,11 +353,13 @@ function createMultiMachineNotificationHtml(
     ${inventoryHtml}
     ${machinesHtml}
     ${photoSections ? `<h2>Service photos</h2>${photoSections}` : ""}
-    ${WEB_APP_URL
-      ? `<p><a href="${escapeHtml(
-          `${WEB_APP_URL.replace(/\/$/, "")}/survey/${encodeURIComponent(summary.survey_token)}`,
-        )}">Rate your service experience</a></p>`
-      : ""}
+    ${
+      WEB_APP_URL
+        ? `<p><a href="${escapeHtml(
+            `${WEB_APP_URL.replace(/\/$/, "")}/survey/${encodeURIComponent(summary.survey_token)}`,
+          )}">Rate your service experience</a></p>`
+        : ""
+    }
   `;
 }
 
@@ -487,10 +397,7 @@ async function processMultiMachineNotification(
     return;
   }
 
-  const claim = await claimMultiMachineNotification(
-    supabaseAdmin,
-    summary.id,
-  );
+  const claim = await claimMultiMachineNotification(supabaseAdmin, summary.id);
 
   if (!claim) {
     return;
@@ -500,9 +407,7 @@ async function processMultiMachineNotification(
   let failureMessage: string | null = null;
 
   try {
-    const client = await loadMultiMachineNotificationClient(
-      summary.client_id,
-    );
+    const client = await loadMultiMachineNotificationClient(summary.client_id);
 
     if (!client.service_email?.trim()) {
       status = "skipped";
@@ -516,14 +421,10 @@ async function processMultiMachineNotification(
       );
 
       if (machines.length < 1) {
-        throw new Error(
-          "Service notification requires at least one machine.",
-        );
+        throw new Error("Service notification requires at least one machine.");
       }
 
-      const machineIds = machines.map(
-        (machine) => machine.machineId,
-      );
+      const machineIds = machines.map((machine) => machine.machineId);
 
       if (
         machineIds.length < 1 ||
@@ -563,9 +464,10 @@ async function processMultiMachineNotification(
     }
   } catch (error) {
     status = "failed";
-    failureMessage = error instanceof Error
-      ? error.message
-      : "Unknown multi-machine notification error.";
+    failureMessage =
+      error instanceof Error
+        ? error.message
+        : "Unknown multi-machine notification error.";
 
     console.error("Multi-machine notification failed:", failureMessage);
   }
@@ -656,15 +558,12 @@ Deno.serve(async (request: Request) => {
     );
   }
 
-  const isMultiMachine = payload.schemaVersion === 2;
-
   if (
-    (payload.schemaVersion !== undefined && !isMultiMachine) ||
+    payload.schemaVersion !== 2 ||
     !payload.sourceVisitId ||
     !payload.routeId ||
     !payload.stopId ||
     !payload.clientId ||
-    (!isMultiMachine && !payload.machineId) ||
     !payload.completedAt ||
     !payload.visitSummary ||
     typeof payload.visitSummary !== "object" ||
@@ -672,13 +571,13 @@ Deno.serve(async (request: Request) => {
   ) {
     return jsonResponse(
       {
-        error: "Missing completion data.",
+        error: "Missing or invalid unified service visit completion data.",
       },
       400,
     );
   }
 
-  if (isMultiMachine) {
+  {
     const { data: rows, error: completionError } = await userClient.rpc(
       "complete_multi_machine_service_visit",
       {
@@ -759,502 +658,4 @@ Deno.serve(async (request: Request) => {
       emailSentAt,
     });
   }
-
-  //--------------------------------------------------
-  // Verify stop belongs to driver + route + machine/client
-  //--------------------------------------------------
-
-  const { data: stop, error: stopError } = await supabaseAdmin
-    .from("stops")
-    .select(
-      `
-        id,
-        client_id,
-        machine_id,
-        route_id,
-        status,
-        route:routes!inner (
-          id,
-          driver_id
-        )
-      `,
-    )
-    .eq("id", payload.stopId)
-    .single();
-
-  if (stopError || !stop) {
-    return jsonResponse(
-      {
-        error: "Service stop could not be found.",
-      },
-      404,
-    );
-  }
-
-  if (
-    stop.client_id !== payload.clientId ||
-    stop.machine_id !== payload.machineId ||
-    stop.route_id !== payload.routeId ||
-    stop.route.driver_id !== user.id
-  ) {
-    return jsonResponse(
-      {
-        error: "The service visit does not match the assigned stop.",
-      },
-      403,
-    );
-  }
-
-  //--------------------------------------------------
-  // Load assigned machine
-  //
-  // FLOW-14:
-  // No closing QR verification.
-  // We still load the machine because its serial number
-  // is used in the client completion email.
-  //--------------------------------------------------
-
-  const { data: machine, error: machineError } = await supabaseAdmin
-    .from("machines")
-    .select(
-      `
-        id,
-        serial_number
-      `,
-    )
-    .eq("id", payload.machineId)
-    .single();
-
-  if (machineError || !machine) {
-    return jsonResponse(
-      {
-        error: "Assigned machine could not be found.",
-      },
-      404,
-    );
-  }
-
-  //--------------------------------------------------
-  // Load client
-  //--------------------------------------------------
-
-  const { data: client, error: clientError } = await supabaseAdmin
-    .from("clients")
-    .select(
-      `
-        id,
-        name,
-        service_email
-      `,
-    )
-    .eq("id", payload.clientId)
-    .single();
-
-  if (clientError || !client) {
-    return jsonResponse(
-      {
-        error: "Client could not be found.",
-      },
-      404,
-    );
-  }
-
-  //--------------------------------------------------
-  // FLOW-20:
-  // Verify required client / manager signature
-  //--------------------------------------------------
-
-  const { data: serviceSignature, error: signatureError } = await supabaseAdmin
-    .from("service_visit_signatures")
-    .select(
-      `
-        id,
-        source_visit_id,
-        stop_id,
-        client_id,
-        machine_id,
-        signed_by,
-        storage_path,
-        signed_at
-      `,
-    )
-    .eq("source_visit_id", payload.sourceVisitId)
-    .maybeSingle();
-
-  if (signatureError) {
-    console.error("Unable to verify service signature:", signatureError);
-
-    return jsonResponse(
-      {
-        error: "Unable to verify the client signature.",
-      },
-      500,
-    );
-  }
-
-  if (!serviceSignature) {
-    return jsonResponse(
-      {
-        error: "Client signature is required before completing service.",
-      },
-      400,
-    );
-  }
-
-  if (
-    serviceSignature.stop_id !== payload.stopId ||
-    serviceSignature.client_id !== payload.clientId ||
-    serviceSignature.machine_id !== payload.machineId ||
-    serviceSignature.signed_by !== user.id
-  ) {
-    return jsonResponse(
-      {
-        error: "The client signature does not match this service visit.",
-      },
-      403,
-    );
-  }
-
-  if (!serviceSignature.storage_path?.trim()) {
-    return jsonResponse(
-      {
-        error: "The client signature has not been stored successfully.",
-      },
-      400,
-    );
-  }
-
-  const signedAt = Date.parse(serviceSignature.signed_at);
-
-  const completedAt = Date.parse(payload.completedAt);
-
-  if (
-    Number.isNaN(signedAt) ||
-    Number.isNaN(completedAt) ||
-    signedAt > completedAt
-  ) {
-    return jsonResponse(
-      {
-        error: "The client signature timestamp is invalid.",
-      },
-      400,
-    );
-  }
-
-  //--------------------------------------------------
-  // Idempotent summary upsert
-  //--------------------------------------------------
-
-  const { data: summary, error: summaryError } = await supabaseAdmin
-    .from("service_visit_summaries")
-    .upsert(
-      {
-        source_visit_id: payload.sourceVisitId,
-
-        stop_id: payload.stopId,
-
-        client_id: payload.clientId,
-
-        machine_id: payload.machineId,
-
-        completed_by: payload.completedBy,
-
-        completed_at: payload.completedAt,
-
-        summary: {
-          ...payload.visitSummary,
-
-          clientConfirmation: {
-            signatureId: serviceSignature.id,
-            storagePath: serviceSignature.storage_path,
-            signedAt: serviceSignature.signed_at,
-            confirmedAt: serviceSignature.signed_at,
-          },
-        },
-
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "source_visit_id",
-      },
-    )
-    .select(
-      `
-        id,
-        survey_token,
-        notification_status,
-        email_sent_at
-      `,
-    )
-    .single();
-
-  if (summaryError || !summary) {
-    console.error("Unable to save service summary:", summaryError);
-
-    return jsonResponse(
-      {
-        error: "Unable to save service summary.",
-        details: summaryError?.message ?? null,
-        code: summaryError?.code ?? null,
-      },
-      500,
-    );
-  }
-
-  //--------------------------------------------------
-  // Complete stop idempotently
-  //--------------------------------------------------
-
-  const { error: stopUpdateError } = await supabaseAdmin
-    .from("stops")
-    .update({
-      status: "completed",
-      completed_at: payload.completedAt,
-    })
-    .eq("id", payload.stopId);
-
-  if (stopUpdateError) {
-    console.error("Unable to mark stop completed:", stopUpdateError);
-
-    return jsonResponse(
-      {
-        error: "Unable to mark stop completed.",
-        details: stopUpdateError.message,
-        code: stopUpdateError.code,
-      },
-      500,
-    );
-  }
-
-  //--------------------------------------------------
-  // Don't send duplicate email
-  //--------------------------------------------------
-
-  if (summary.notification_status === "sent" && summary.email_sent_at) {
-    return jsonResponse({
-      summaryId: summary.id,
-      surveyToken: summary.survey_token,
-
-      notificationStatus: "sent",
-
-      emailSentAt: summary.email_sent_at,
-    });
-  }
-
-  //--------------------------------------------------
-  // Client may not have notification email
-  //--------------------------------------------------
-
-  if (!client.service_email) {
-    await supabaseAdmin
-      .from("service_visit_summaries")
-      .update({
-        notification_status: "skipped",
-
-        notification_error: "Client has no service email configured.",
-
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", summary.id);
-
-    return jsonResponse({
-      summaryId: summary.id,
-
-      surveyToken: summary.survey_token,
-
-      notificationStatus: "skipped",
-
-      emailSentAt: null,
-    });
-  }
-
-  //--------------------------------------------------
-  // Get service photos
-  //--------------------------------------------------
-
-  const { data: photos, error: photosError } = await supabaseAdmin
-    .from("service_visit_photos")
-    .select(
-      `
-        stage,
-        kind,
-        storage_path
-      `,
-    )
-    .eq("source_visit_id", payload.sourceVisitId);
-
-  if (photosError) {
-    console.error("Unable to load service photos:", photosError.message);
-  }
-
-  const photoLinks = await Promise.all(
-    (photos ?? []).map(
-      async (photo: { stage: string; kind: string; storage_path: string }) => ({
-        stage: photo.stage,
-        kind: photo.kind,
-
-        url: await createPhotoSignedUrl(photo.storage_path),
-      }),
-    ),
-  );
-
-  const beforePhotos = photoLinks.filter(
-    (photo: { stage: string }) => photo.stage === "before",
-  );
-
-  const afterPhotos = photoLinks.filter(
-    (photo: { stage: string }) => photo.stage === "after",
-  );
-
-  //--------------------------------------------------
-  // Survey URL
-  //--------------------------------------------------
-
-  const surveyUrl = WEB_APP_URL
-    ? `${WEB_APP_URL}/survey/${summary.survey_token}`
-    : null;
-
-  //--------------------------------------------------
-  // Email
-  //--------------------------------------------------
-
-  if (!RESEND_API_KEY) {
-    await supabaseAdmin
-      .from("service_visit_summaries")
-      .update({
-        notification_status: "failed",
-
-        notification_error: "RESEND_API_KEY is not configured.",
-
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", summary.id);
-
-    return jsonResponse({
-      summaryId: summary.id,
-
-      surveyToken: summary.survey_token,
-
-      notificationStatus: "failed",
-
-      emailSentAt: null,
-    });
-  }
-
-  const inventorySummaryHtml = createInventorySummaryHtml(payload.visitSummary);
-
-  const photoHtml = [
-    ...beforePhotos.map((photo: { kind?: string; url?: string | null }) =>
-      photo.url
-        ? `<p><a href="${photo.url}">Before photo — ${photo.kind}</a></p>`
-        : "",
-    ),
-
-    ...afterPhotos.map((photo: { url?: string | null }) =>
-      photo.url ? `<p><a href="${photo.url}">After-service photo</a></p>` : "",
-    ),
-  ].join("");
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-
-      "Content-Type": "application/json",
-    },
-
-    body: JSON.stringify({
-      from: SERVICE_EMAIL_FROM,
-
-      to: [client.service_email],
-
-      subject: `Service completed — ${client.name}`,
-
-      html: `
-          <h1>Service completed</h1>
-
-          <p>
-            Service for ${client.name}
-            was completed successfully.
-          </p>
-
-          <p>
-            Machine serial:
-            ${machine.serial_number ?? "N/A"}
-          </p>
-
-          <p>
-            Completed:
-            ${payload.completedAt}
-          </p>
-
-          ${inventorySummaryHtml}
-
-          ${photoHtml}
-
-          ${
-            surveyUrl
-              ? `
-                <p>
-                  <a href="${surveyUrl}">
-                    Rate this service from 1–5 stars
-                  </a>
-                </p>
-              `
-              : ""
-          }
-        `,
-    }),
-  });
-
-  if (!response.ok) {
-    const failure = await response.text();
-
-    await supabaseAdmin
-      .from("service_visit_summaries")
-      .update({
-        notification_status: "failed",
-
-        notification_error: failure,
-
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", summary.id);
-
-    return jsonResponse({
-      summaryId: summary.id,
-
-      surveyToken: summary.survey_token,
-
-      notificationStatus: "failed",
-
-      emailSentAt: null,
-    });
-  }
-
-  const emailSentAt = new Date().toISOString();
-
-  await supabaseAdmin
-    .from("service_visit_summaries")
-    .update({
-      notification_status: "sent",
-
-      notification_error: null,
-
-      email_sent_at: emailSentAt,
-
-      updated_at: emailSentAt,
-    })
-    .eq("id", summary.id);
-
-  return jsonResponse({
-    summaryId: summary.id,
-
-    surveyToken: summary.survey_token,
-
-    notificationStatus: "sent",
-
-    emailSentAt,
-  });
 });

@@ -279,7 +279,7 @@ export default function UnifiedServiceVisitScreen({
             ) : null}
 
             {currentStep === "arrival" ? (
-              <ArrivalStep mode="unified" />
+              <ArrivalStep />
             ) : currentStep === "inventory_audit" ? (
               <InventoryAuditStep />
             ) : currentStep === "restock" ? (

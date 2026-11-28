@@ -15,6 +15,10 @@ export default function UnifiedDrinkCountStep() {
     useServiceVisit();
 
   const [value, setValue] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editingOriginalValue, setEditingOriginalValue] = useState<
+    number | null
+  >(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -43,6 +47,13 @@ export default function UnifiedDrinkCountStep() {
   const needsRetry =
     savedReading !== null && savedReading.syncStatus !== "synced";
 
+  const canCorrect =
+    savedReading?.syncStatus === "failed" && savedReading.databaseId === null;
+
+  const showInput = !savedReading || (canCorrect && isEditing);
+
+  const submitDisabled = submitting || (showInput && !valid);
+
   async function handleSubmit(): Promise<void> {
     if (submitting) {
       return;
@@ -57,7 +68,17 @@ export default function UnifiedDrinkCountStep() {
         return;
       }
 
-      if (needsRetry) {
+      if (canCorrect && isEditing) {
+        if (!valid) {
+          throw new Error("Enter a valid Running Total.");
+        }
+
+        if (runningTotal === savedReading?.runningTotal) {
+          await unifiedDrinkCount.retryDrinkCountSync(machineId);
+        } else {
+          await unifiedDrinkCount.correctDrinkCount(machineId, runningTotal);
+        }
+      } else if (needsRetry) {
         await unifiedDrinkCount.retryDrinkCountSync(machineId);
       } else {
         if (!valid) {
@@ -83,7 +104,7 @@ export default function UnifiedDrinkCountStep() {
     <View style={styles.container}>
       <Text style={styles.label}>Running Total</Text>
 
-      {savedReading ? (
+      {savedReading && !showInput ? (
         <View style={styles.savedCard}>
           <Text style={styles.savedLabel}>Saved reading</Text>
           <Text style={styles.savedValue}>{savedReading.runningTotal}</Text>
@@ -118,15 +139,27 @@ export default function UnifiedDrinkCountStep() {
         />
       )}
 
+      {canCorrect && !isEditing ? (
+        <Pressable
+          disabled={submitting}
+          onPress={() => {
+            setValue(String(savedReading!.runningTotal));
+            setEditingOriginalValue(savedReading!.runningTotal);
+            setIsEditing(true);
+            setErrorMessage(null);
+          }}
+          style={styles.button}
+        >
+          <Text style={styles.buttonText}>Edit Reading</Text>
+        </Pressable>
+      ) : null}
+
       {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
 
       <Pressable
-        disabled={submitting || (!savedReading && !valid)}
+        disabled={submitDisabled}
         onPress={() => void handleSubmit()}
-        style={[
-          styles.button,
-          (submitting || (!savedReading && !valid)) && styles.buttonDisabled,
-        ]}
+        style={[styles.button, submitDisabled && styles.buttonDisabled]}
       >
         {submitting ? (
           <ActivityIndicator color="#ffffff" />
@@ -134,9 +167,11 @@ export default function UnifiedDrinkCountStep() {
           <Text style={styles.buttonText}>
             {isSynced
               ? "Continue to Machine Refill"
-              : needsRetry
-                ? "Retry Sync & Continue"
-                : "Save & Continue"}
+              : canCorrect && isEditing
+                ? "Save Correction & Continue"
+                : needsRetry
+                  ? "Retry Sync & Continue"
+                  : "Save & Continue"}
           </Text>
         )}
       </Pressable>

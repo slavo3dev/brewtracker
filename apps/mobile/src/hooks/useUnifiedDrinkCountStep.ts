@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 
 import {
+  loadReadingByVisitId,
   saveMachineMeterReading,
   type MachineMeterReadingResult,
 } from "../features/service-visit/meter-reading.service";
@@ -133,9 +134,7 @@ export function useUnifiedDrinkCountStep({
   const runExclusively = useCallback(
     async <T>(operation: () => Promise<T>): Promise<T> => {
       if (syncInProgressRef.current) {
-        throw new Error(
-          "Drink Count synchronization is already in progress.",
-        );
+        throw new Error("Drink Count synchronization is already in progress.");
       }
 
       syncInProgressRef.current = true;
@@ -217,10 +216,7 @@ export function useUnifiedDrinkCountStep({
         }
 
         const savedVisit = await commitVisitMutation((visit) => {
-          const machine = requireActiveDrinkCountMachine(
-            visit,
-            machineId,
-          );
+          const machine = requireActiveDrinkCountMachine(visit, machineId);
 
           if (machine.drinkCount !== null) {
             throw new Error(
@@ -265,14 +261,109 @@ export function useUnifiedDrinkCountStep({
     [commitVisitMutation, runExclusively, synchronizeReading],
   );
 
+  const correctDrinkCount = useCallback(
+    async (
+      machineId: string,
+      runningTotal: number,
+    ): Promise<MultiMachineServiceVisit> =>
+      runExclusively(async () => {
+        if (!Number.isSafeInteger(runningTotal) || runningTotal < 0) {
+          throw new Error(
+            "Enter a valid non-negative whole-number Running Total.",
+          );
+        }
+
+        // Verify the active machine and its saved reading first.
+        const currentVisit = await commitVisitMutation((visit) => {
+          const machine = requireActiveDrinkCountMachine(visit, machineId);
+
+          if (
+            !machine.drinkCount ||
+            machine.drinkCount.syncStatus !== "failed" ||
+            machine.drinkCount.databaseId !== null
+          ) {
+            throw new Error(
+              "Only a failed, unsynchronized Drink Count can be corrected.",
+            );
+          }
+
+          return visit;
+        });
+
+        const currentReading =
+          currentVisit.machines[currentVisit.activeMachineIndex].drinkCount;
+
+        if (!currentReading) {
+          throw new Error("Saved Drink Count could not be found.");
+        }
+
+        // A failed network response does not prove the insert failed.
+        const remoteReading = await loadReadingByVisitId(
+          currentVisit.id,
+          machineId,
+        );
+
+        if (remoteReading) {
+          throw new Error(
+            "A Drink Count already exists in the database for this visit. " +
+              "The saved reading cannot be replaced.",
+          );
+        }
+
+        // Replace only the same failed local reading.
+        const savedVisit = await commitVisitMutation((visit) => {
+          const machine = requireActiveDrinkCountMachine(visit, machineId);
+
+          if (
+            !matchesSavedReading(machine.drinkCount, currentReading) ||
+            machine.drinkCount?.syncStatus !== "failed" ||
+            machine.drinkCount.databaseId !== null
+          ) {
+            throw new Error(
+              "The saved Drink Count changed. Review it before correcting.",
+            );
+          }
+
+          const now = new Date().toISOString();
+          const machines = [...visit.machines];
+
+          machines[visit.activeMachineIndex] = {
+            ...machine,
+            drinkCount: {
+              ...currentReading,
+              runningTotal,
+              archiveTotal: null,
+              recordedAt: now,
+              databaseId: null,
+              syncStatus: "pending_sync",
+              syncError: null,
+            },
+          };
+
+          return {
+            ...visit,
+            machines,
+            updatedAt: now,
+          };
+        });
+
+        const expected =
+          savedVisit.machines[savedVisit.activeMachineIndex].drinkCount;
+
+        if (!expected) {
+          throw new Error("Corrected Drink Count could not be found.");
+        }
+
+        return synchronizeReading(savedVisit, expected);
+      }),
+    [commitVisitMutation, runExclusively, synchronizeReading],
+  );
+
   const retryDrinkCountSync = useCallback(
     async (machineId: string): Promise<MultiMachineServiceVisit> =>
       runExclusively(async () => {
         const savedVisit = await commitVisitMutation((visit) => {
-          const machine = requireActiveDrinkCountMachine(
-            visit,
-            machineId,
-          );
+          const machine = requireActiveDrinkCountMachine(visit, machineId);
 
           if (!machine.drinkCount) {
             throw new Error("No saved Drink Count is available to retry.");
@@ -299,6 +390,7 @@ export function useUnifiedDrinkCountStep({
 
   return {
     completeDrinkCount,
+    correctDrinkCount,
     retryDrinkCountSync,
   };
 }

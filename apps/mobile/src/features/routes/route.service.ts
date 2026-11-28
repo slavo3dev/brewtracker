@@ -188,25 +188,19 @@ async function fetchRouteStops(routeId: string): Promise<StopRow[]> {
   return data;
 }
 
-async function fetchStopMachines(
-  stopIds: string[],
-): Promise<StopMachineRow[]> {
+async function fetchStopMachines(stopIds: string[]): Promise<StopMachineRow[]> {
   if (stopIds.length === 0) {
     return [];
   }
 
   const { data, error } = await multiMachineSupabase
     .from("stop_machines")
-    .select(
-      "stop_id, machine_id, sequence_number, drink_count_required",
-    )
+    .select("stop_id, machine_id, sequence_number, drink_count_required")
     .in("stop_id", stopIds)
     .order("sequence_number", { ascending: true });
 
   if (error) {
-    throw new Error(
-      `Unable to load assigned stop machines: ${error.message}`,
-    );
+    throw new Error(`Unable to load assigned stop machines: ${error.message}`);
   }
 
   return data ?? [];
@@ -471,14 +465,10 @@ async function fetchTodayRouteFromNetwork(
 
   const clientIds = removeDuplicates(stops.map((stop) => stop.client_id));
 
-  const stopMachines = await fetchStopMachines(
-    stops.map((stop) => stop.id),
-  );
+  const stopMachines = await fetchStopMachines(stops.map((stop) => stop.id));
 
   const machineIds = removeDuplicates([
-    ...stops.flatMap((stop) =>
-      stop.machine_id ? [stop.machine_id] : [],
-    ),
+    ...stops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
     ...stopMachines.map((assignment) => assignment.machine_id),
   ]);
 
@@ -493,12 +483,7 @@ async function fetchTodayRouteFromNetwork(
     status: routeRow.status,
     notes: routeRow.notes,
     warehouse,
-    stops: buildTodayRouteStops(
-      stops,
-      clients,
-      machines,
-      stopMachines,
-    ),
+    stops: buildTodayRouteStops(stops, clients, machines, stopMachines),
   };
 
   const snapshot: TodayRouteSnapshot = {
@@ -571,6 +556,12 @@ export async function assertStopCanStartService(stopId: string): Promise<void> {
 
   if (error) {
     throw new Error(`Unable to verify service stop status: ${error.message}`);
+  }
+
+  if (data.status === "in_progress") {
+    throw new Error(
+      "This service stop is already in progress. Restore the existing visit instead of starting a new one.",
+    );
   }
 
   if (data.status === "completed") {
