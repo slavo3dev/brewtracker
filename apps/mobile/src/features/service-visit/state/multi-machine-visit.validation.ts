@@ -47,13 +47,10 @@ export function validateRestoredMultiMachineVisit(
   }
 
   if (
-    (!visit.arrivalVerification &&
-      visit.arrivalSyncStatus !== "not_started") ||
-    (visit.arrivalVerification &&
-      visit.arrivalSyncStatus === "not_started") ||
+    (!visit.arrivalVerification && visit.arrivalSyncStatus !== "not_started") ||
+    (visit.arrivalVerification && visit.arrivalSyncStatus === "not_started") ||
     (visit.currentStep !== "arrival" &&
-      (visit.arrivalSyncStatus !== "synced" ||
-        !visit.arrivalVerification))
+      (visit.arrivalSyncStatus !== "synced" || !visit.arrivalVerification))
   ) {
     return null;
   }
@@ -76,9 +73,7 @@ export function validateRestoredMultiMachineVisit(
   if (
     !visit.currentStep ||
     !VISIT_STEPS.includes(visit.currentStep) ||
-    !["in_progress", "completed", "cancelled"].includes(
-      visit.status ?? "",
-    )
+    !["in_progress", "completed", "cancelled"].includes(visit.status ?? "")
   ) {
     return null;
   }
@@ -126,20 +121,15 @@ export function validateRestoredMultiMachineVisit(
       return null;
     }
 
-    if (
-      !machine.afterService ||
-      typeof machine.afterService !== "object"
-    ) {
+    if (!machine.afterService || typeof machine.afterService !== "object") {
       return null;
     }
 
     if (
       machine.completedAt !== null &&
-      (
-        typeof machine.completedAt !== "string" ||
+      (typeof machine.completedAt !== "string" ||
         !Number.isFinite(Date.parse(machine.completedAt)) ||
-        machine.currentStep !== "after_service"
-      )
+        machine.currentStep !== "after_service")
     ) {
       return null;
     }
@@ -150,9 +140,7 @@ export function validateRestoredMultiMachineVisit(
 
     const currentStepIndex = requiredSteps.indexOf(machine.currentStep);
 
-    const hasReachedStep = (
-      step: (typeof requiredSteps)[number],
-    ): boolean => {
+    const hasReachedStep = (step: (typeof requiredSteps)[number]): boolean => {
       const stepIndex = requiredSteps.indexOf(step);
 
       return (
@@ -237,9 +225,7 @@ export function validateRestoredMultiMachineVisit(
         ) ||
         typeof refill.confirmedAt !== "string" ||
         !Number.isFinite(Date.parse(refill.confirmedAt)) ||
-        !["pending_sync", "synced", "failed"].includes(
-          refill.syncStatus,
-        ) ||
+        !["pending_sync", "synced", "failed"].includes(refill.syncStatus) ||
         (refill.databaseId !== null &&
           (typeof refill.databaseId !== "string" ||
             !refill.databaseId.trim())) ||
@@ -250,8 +236,7 @@ export function validateRestoredMultiMachineVisit(
 
       if (
         refill.outcome === "unable_to_refill"
-          ? typeof refill.reason !== "string" ||
-            !refill.reason.trim()
+          ? typeof refill.reason !== "string" || !refill.reason.trim()
           : refill.reason !== null
       ) {
         return null;
@@ -270,9 +255,7 @@ export function validateRestoredMultiMachineVisit(
         drinkCount.runningTotal < 0 ||
         typeof drinkCount.recordedAt !== "string" ||
         !Number.isFinite(Date.parse(drinkCount.recordedAt)) ||
-        !["pending_sync", "synced", "failed"].includes(
-          drinkCount.syncStatus,
-        ) ||
+        !["pending_sync", "synced", "failed"].includes(drinkCount.syncStatus) ||
         (drinkCount.syncError !== null &&
           typeof drinkCount.syncError !== "string")
       ) {
@@ -341,8 +324,7 @@ export function validateRestoredMultiMachineVisit(
   );
 
   const hasReachedPostMachineStage =
-    visit.currentStep === "reserve_after" ||
-    visit.currentStep === "summary";
+    visit.currentStep === "reserve_after" || visit.currentStep === "summary";
 
   if (hasReachedPostMachineStage && !allMachinesCompleted) {
     return null;
@@ -363,10 +345,7 @@ export function validateRestoredMultiMachineVisit(
       .slice(activeIndex + 1)
       .every((machine) => machine.completedAt === null);
 
-    if (
-      !previousMachinesCompleted ||
-      !remainingMachinesNotCompleted
-    ) {
+    if (!previousMachinesCompleted || !remainingMachinesNotCompleted) {
       return null;
     }
   }
@@ -405,10 +384,7 @@ export function validateRestoredMultiMachineVisit(
     }
   }
 
-  if (
-    visit.summary.syncStatus === "synced" &&
-    !visit.summary.databaseId
-  ) {
+  if (visit.summary.syncStatus === "synced" && !visit.summary.databaseId) {
     return null;
   }
 
@@ -427,18 +403,13 @@ export function validateRestoredMultiMachineVisit(
       return null;
     }
 
-    if (
-      !["pending_sync", "synced", "failed"].includes(
-        record.syncStatus,
-      )
-    ) {
+    if (!["pending_sync", "synced", "failed"].includes(record.syncStatus)) {
       return null;
     }
 
     if (
       record.syncStatus === "synced" &&
-      (typeof record.databaseId !== "string" ||
-        !record.databaseId.trim())
+      (typeof record.databaseId !== "string" || !record.databaseId.trim())
     ) {
       return null;
     }
@@ -471,17 +442,13 @@ export function validateRestoredMultiMachineVisit(
 
     if (
       signature.uploadStatus === "uploaded" &&
-      (!signature.storagePath ||
-        !signature.databaseId ||
-        !signature.uploadedAt)
+      (!signature.storagePath || !signature.databaseId || !signature.uploadedAt)
     ) {
       return null;
     }
 
     if (visit.arrivalVerification) {
-      const arrivalTime = Date.parse(
-        visit.arrivalVerification.verifiedAt,
-      );
+      const arrivalTime = Date.parse(visit.arrivalVerification.verifiedAt);
 
       if (
         !Number.isFinite(arrivalTime) ||
@@ -521,6 +488,10 @@ export function validateRestoredMultiMachineVisit(
     target.longitude >= -180 &&
     target.longitude <= 180;
 
+  const hasValidCoordinates =
+    (target.latitude === null && target.longitude === null) ||
+    (hasValidLatitude && hasValidLongitude);
+
   const hasValidRadius =
     typeof target.geofenceRadiusMeters === "number" &&
     Number.isFinite(target.geofenceRadiusMeters) &&
@@ -529,8 +500,7 @@ export function validateRestoredMultiMachineVisit(
   if (
     typeof target.clientName !== "string" ||
     !target.clientName.trim() ||
-    !hasValidLatitude ||
-    !hasValidLongitude ||
+    !hasValidCoordinates ||
     !hasValidRadius
   ) {
     return null;

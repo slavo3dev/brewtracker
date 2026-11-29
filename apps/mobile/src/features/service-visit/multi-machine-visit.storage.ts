@@ -96,6 +96,14 @@ export function recoverInterruptedPhotoUploads(
 export async function saveMultiMachineServiceVisit(
   visit: MultiMachineServiceVisit,
 ): Promise<void> {
+  const validatedVisit = validateRestoredMultiMachineVisit(visit, visit.userId);
+
+  if (!validatedVisit) {
+    throw new Error(
+      "Service visit contains invalid data. Local data was preserved.",
+    );
+  }
+
   await enqueueStorage(visit.userId, async () => {
     const key = getStorageKey(visit.userId);
     const stored = await AsyncStorage.getItem(key);
