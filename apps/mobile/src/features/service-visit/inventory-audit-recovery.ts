@@ -1,4 +1,3 @@
-
 import { prepareClientReserveQuantity } from "@brewtracker/types";
 
 import type {
@@ -6,7 +5,7 @@ import type {
   InventoryAuditRecord,
 } from "./service-visit.types";
 
-export function recoverLegacyAuditConfiguration(
+export function recoverInventoryAuditConfiguration(
   audit: InventoryAuditRecord,
   availableProducts: ClientInventoryProduct[],
 ): ClientInventoryProduct[] {

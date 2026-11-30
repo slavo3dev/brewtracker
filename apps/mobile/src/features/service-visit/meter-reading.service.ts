@@ -38,10 +38,7 @@ const METER_READING_SELECT = `
   recorded_at
 `;
 
-function toSafeNumber(
-  value: number | null,
-  fieldName: string,
-): number | null {
+function toSafeNumber(value: number | null, fieldName: string): number | null {
   if (value === null) {
     return null;
   }
@@ -49,9 +46,7 @@ function toSafeNumber(
   const numericValue = Number(value);
 
   if (!Number.isSafeInteger(numericValue)) {
-    throw new Error(
-      `${fieldName} is outside the supported numeric range.`,
-    );
+    throw new Error(`${fieldName} is outside the supported numeric range.`);
   }
 
   return numericValue;
@@ -81,11 +76,9 @@ function mapMeterReading(
      * Keep the existing database column name `reading`.
      * In the application this now represents Running Total.
      */
-    runningTotal:
-      toSafeNumber(row.reading, "Running Total") ?? 0,
+    runningTotal: toSafeNumber(row.reading, "Running Total") ?? 0,
 
-    archiveTotal:
-      toSafeNumber(row.archive_total, "Archive Total") ?? 0,
+    archiveTotal: toSafeNumber(row.archive_total, "Archive Total") ?? 0,
 
     recordedAt: row.recorded_at,
   };
@@ -114,9 +107,7 @@ export async function loadLatestMachineMeterReading(
     .maybeSingle();
 
   if (error) {
-    throw new Error(
-      `Unable to load the latest Drink Count: ${error.message}`,
-    );
+    throw new Error(`Unable to load the latest Drink Count: ${error.message}`);
   }
 
   if (!data) {
@@ -126,19 +117,19 @@ export async function loadLatestMachineMeterReading(
   return mapMeterReading(data);
 }
 
-async function loadReadingByVisitId(
+export async function loadReadingByVisitId(
   sourceVisitId: string,
+  machineId: string,
 ): Promise<MachineMeterReadingResult | null> {
   const { data, error } = await supabase
     .from("machine_meter_readings")
     .select(METER_READING_SELECT)
     .eq("source_visit_id", sourceVisitId)
+    .eq("machine_id", machineId)
     .maybeSingle();
 
   if (error) {
-    throw new Error(
-      `Unable to check the saved Drink Count: ${error.message}`,
-    );
+    throw new Error(`Unable to check the saved Drink Count: ${error.message}`);
   }
 
   if (!data) {
@@ -167,13 +158,8 @@ export async function saveMachineMeterReading(
     throw new Error("A service visit ID is required.");
   }
 
-  if (
-    !Number.isSafeInteger(input.runningTotal) ||
-    input.runningTotal < 0
-  ) {
-    throw new Error(
-      "Enter a valid non-negative whole-number Running Total.",
-    );
+  if (!Number.isSafeInteger(input.runningTotal) || input.runningTotal < 0) {
+    throw new Error("Enter a valid non-negative whole-number Running Total.");
   }
 
   /*
@@ -184,6 +170,7 @@ export async function saveMachineMeterReading(
    */
   const existingReading = await loadReadingByVisitId(
     input.sourceVisitId,
+    input.machineId,
   );
 
   if (existingReading) {
@@ -204,9 +191,7 @@ export async function saveMachineMeterReading(
    * Find the previous reading for this machine so Archive Total
    * can be calculated automatically.
    */
-  const previousReading = await loadLatestMachineMeterReading(
-    input.machineId,
-  );
+  const previousReading = await loadLatestMachineMeterReading(input.machineId);
 
   let archiveTotal: number;
 
@@ -228,17 +213,13 @@ export async function saveMachineMeterReading(
       );
     }
 
-    const difference =
-      input.runningTotal - previousReading.runningTotal;
+    const difference = input.runningTotal - previousReading.runningTotal;
 
-    archiveTotal =
-      previousReading.archiveTotal + difference;
+    archiveTotal = previousReading.archiveTotal + difference;
   }
 
   if (!Number.isSafeInteger(archiveTotal)) {
-    throw new Error(
-      "Archive Total is outside the supported numeric range.",
-    );
+    throw new Error("Archive Total is outside the supported numeric range.");
   }
 
   const recordedAt = new Date().toISOString();
@@ -274,9 +255,19 @@ export async function saveMachineMeterReading(
     if (error.code === "23505") {
       const duplicateReading = await loadReadingByVisitId(
         input.sourceVisitId,
+        input.machineId,
       );
 
       if (duplicateReading) {
+        if (
+          duplicateReading.serviceStopId !== input.stopId ||
+          duplicateReading.runningTotal !== input.runningTotal
+        ) {
+          throw new Error(
+            "This machine already has a different Drink Count for this service visit.",
+          );
+        }
+
         return duplicateReading;
       }
     }
@@ -285,14 +276,10 @@ export async function saveMachineMeterReading(
       error.code === "23514" ||
       error.message.toLowerCase().includes("cannot be lower")
     ) {
-      throw new Error(
-        "Running Total cannot be lower than the previous value.",
-      );
+      throw new Error("Running Total cannot be lower than the previous value.");
     }
 
-    throw new Error(
-      `Unable to save the Drink Count: ${error.message}`,
-    );
+    throw new Error(`Unable to save the Drink Count: ${error.message}`);
   }
 
   return mapMeterReading(data);

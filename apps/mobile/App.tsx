@@ -23,7 +23,7 @@ import HomeScreen from "./src/screens/HomeScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import SelfieCaptureScreen from "./src/screens/SelfieCaptureScreen";
 import type { TodayRouteStop } from "./src/features/routes/route.types";
-import ServiceVisitScreen from "./src/screens/ServiceVisitScreen";
+import UnifiedServiceVisitScreen from "./src/screens/UnifiedServiceVisitScreen";
 import StopDetailsScreen from "./src/screens/StopDetailsScreen";
 import { getOpenTimeEntry } from "./src/features/time-clock/time-clock.service";
 import { requiresClockInSelfie } from "./src/features/time-clock/time-clock.types";
@@ -91,7 +91,7 @@ function AppContent() {
   const { status } = useAuth();
 
   const {
-    activeVisit,
+    unifiedVisit,
     restoringVisit,
     restoreErrorMessage: serviceVisitRestoreError,
     retryRestore,
@@ -148,23 +148,19 @@ function AppContent() {
   }, [status]);
 
   useEffect(() => {
-    if (
-      status !== "authenticated" ||
-      restoringVisit ||
-      !activeVisit
-    ) {
+    if (status !== "authenticated" || restoringVisit || !unifiedVisit) {
       return;
     }
 
     const shouldResumeVisit =
-      activeVisit.status === "in_progress" ||
-      (activeVisit.status === "completed" &&
-        activeVisit.summary.syncStatus !== "synced");
+      unifiedVisit.status === "in_progress" ||
+      (unifiedVisit.status === "completed" &&
+        unifiedVisit.summary.syncStatus !== "synced");
 
     if (shouldResumeVisit) {
       setScreen("serviceVisit");
     }
-  }, [activeVisit, restoringVisit, status]);
+  }, [unifiedVisit, restoringVisit, status]);
 
   useEffect(() => {
     let mounted = true;
@@ -416,9 +412,9 @@ function AppContent() {
 
   if (screen === "serviceVisit") {
     return (
-      <ServiceVisitScreen
+      <UnifiedServiceVisitScreen
         onBack={() => {
-          if (selectedStop && activeVisit?.stopId === selectedStop.stop.id) {
+          if (selectedStop && unifiedVisit?.stopId === selectedStop.stop.id) {
             setScreen("stopDetails");
             return;
           }

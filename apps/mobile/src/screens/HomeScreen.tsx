@@ -54,16 +54,16 @@ export default function HomeScreen({
 }: Props) {
   const { profile, session, signOut } = useAuth();
 
-  const { activeVisit, restoringVisit } = useServiceVisit();
+  const { unifiedVisit, restoringVisit } = useServiceVisit();
 
-const hasUnsyncedCompletion =
-  activeVisit?.status === "completed" &&
-  activeVisit.summary.syncStatus !== "synced";
+  const hasUnsyncedCompletion =
+    unifiedVisit?.status === "completed" &&
+    unifiedVisit.summary.syncStatus !== "synced";
 
-const hasRecoverableVisit =
-  !restoringVisit &&
-  activeVisit !== null &&
-  (activeVisit.status === "in_progress" || hasUnsyncedCompletion);
+  const hasRecoverableVisit =
+    !restoringVisit &&
+    unifiedVisit !== null &&
+    (unifiedVisit.status === "in_progress" || hasUnsyncedCompletion);
 
   const {
     openEntry,
@@ -88,7 +88,6 @@ const hasRecoverableVisit =
     warningMessage: routeWarning,
     refresh: refreshRoute,
   } = useTodayRoute(refreshKey);
-
 
   const requiresSelfie = openEntry !== null && requiresClockInSelfie(openEntry);
 
@@ -261,10 +260,7 @@ const hasRecoverableVisit =
           </Pressable>
         )}
 
-        {!loadingEntry &&
-        shiftKnown &&
-        !shiftStale &&
-        !canAccessRouteStops ? (
+        {!loadingEntry && shiftKnown && !shiftStale && !canAccessRouteStops ? (
           <View style={styles.routeAccessNotice}>
             <Text style={styles.routeAccessNoticeTitle}>Route preview</Text>
 
@@ -278,7 +274,7 @@ const hasRecoverableVisit =
           </View>
         ) : null}
 
-        {hasRecoverableVisit && activeVisit ? (
+        {hasRecoverableVisit && unifiedVisit ? (
           <View style={styles.routeAccessNotice}>
             <Text style={styles.routeAccessNoticeTitle}>
               {hasUnsyncedCompletion
@@ -287,9 +283,9 @@ const hasRecoverableVisit =
             </Text>
 
             <Text style={styles.routeAccessNoticeText}>
-              {activeVisit.target.clientName}
+              {unifiedVisit.target.clientName}
               {"\n"}
-              Started: {new Date(activeVisit.startedAt).toLocaleString()}
+              Started: {new Date(unifiedVisit.startedAt).toLocaleString()}
             </Text>
 
             <Text style={styles.routeAccessNoticeText}>
