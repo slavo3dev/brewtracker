@@ -7,8 +7,9 @@ material only.
 ## Contents
 
 - `setup.md` — local dev environment setup
-- `architecture.md` — monorepo structure, tech decisions
-- `tickets/` — ticket specs as they're built (mirrors Jira)
+- [`architecture/`](architecture/README.md) — system overview, web admin, mobile app,
+  Supabase backend, multi-machine service-visit flow, e2e testing, known gaps
+- `inventory-v3/` — INV-V3 schema/dependency audit
 
 # BrewTracker
 

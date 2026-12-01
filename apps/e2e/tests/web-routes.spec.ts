@@ -196,6 +196,10 @@ test('WEB-RT-11: Map preview requires 2+ geocoded stops', async ({ page }) => {
 });
 
 test('WEB-RT-14: Removing a stop requires dialog confirmation', async ({ page }) => {
+  // INV-V3-05 regression guard. Every stop created through the add-stop form has
+  // stop_machines rows, and stop_machines.stop_id is ON DELETE RESTRICT — deleteRouteStop()
+  // (apps/web/src/lib/routes/route-service.ts) must remove those assignments before the stop,
+  // otherwise confirming the dialog fails with a stop_machines_stop_id_fkey violation.
   const login = new LoginPage(page);
   await login.goto();
   await login.login(process.env.QA_MANAGER_EMAIL!, process.env.QA_MANAGER_PASSWORD!);

@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "playwright test",
     "regression:table": "tsx scripts/generate-regression-table.ts",
     "test:regression": "playwright test --workers=1; test_status=$?; npm run regression:table && open test-results/regression-table.html; report_status=$?; if [ $test_status -ne 0 ]; then exit $test_status; fi; exit $report_status"

@@ -203,12 +203,58 @@ export async function updateStopSequence(input: {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Removes a stop and its machine assignments.
+ *
+ * INV-V3-05: stop_machines.stop_id is ON DELETE RESTRICT, so the
+ * assignments must go first — deleting only the stops row fails with
+ * a foreign-key error for every multi-machine stop.
+ *
+ * Both deletes are guarded by the same DB triggers (closed stops and
+ * cancelled routes are rejected by inv_v3_validate_stop_machine and
+ * inv_v3_guard_stop), so a failure normally happens on the first
+ * step. If the stop delete still fails afterwards, the assignments
+ * are restored so the stop never ends up without its machines.
+ *
+ * TODO(INV-V3-05): replace with a single-transaction
+ * remove_route_stop RPC once a migration can be applied.
+ */
 export async function deleteRouteStop(stopId: string) {
   const supabase = createAdminClient();
 
+  const { data: assignments, error: readError } = await supabase
+    .from("stop_machines")
+    .select("stop_id, machine_id, sequence_number, drink_count_required")
+    .eq("stop_id", stopId);
+
+  if (readError) throw new Error(readError.message);
+
+  if (assignments.length > 0) {
+    const { error: assignmentsError } = await supabase
+      .from("stop_machines")
+      .delete()
+      .eq("stop_id", stopId);
+
+    if (assignmentsError) throw new Error(assignmentsError.message);
+  }
+
   const { error } = await supabase.from("stops").delete().eq("id", stopId);
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (assignments.length > 0) {
+      const { error: restoreError } = await supabase
+        .from("stop_machines")
+        .insert(assignments);
+
+      if (restoreError) {
+        throw new Error(
+          `${error.message} (machine assignments could not be restored: ${restoreError.message})`,
+        );
+      }
+    }
+
+    throw new Error(error.message);
+  }
 }
 
 export async function cancelRoute(

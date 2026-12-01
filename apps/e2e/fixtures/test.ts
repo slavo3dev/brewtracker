@@ -97,7 +97,9 @@ function suggestFixFor(message: string, manualNote: string | null): string {
  * test.fail() tests (known, documented defects) write their own note right next to the
  * test.fail() call, so this auto-fixture skips them (expectedStatus === 'failed').
  */
-export const test = base.extend({
+// The fixture provides no value to tests (it only annotates), hence `void`. Declaring it
+// gives `use`/`testInfo` their real types under strict mode.
+export const test = base.extend<{ autoAnnotateResult: void }>({
   autoAnnotateResult: [
     async ({}, use, testInfo) => {
       await use();
