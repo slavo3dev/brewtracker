@@ -94,9 +94,50 @@ export async function createTemplateGeneratedRoute(
   return data.id;
 }
 
+/**
+ * Deletes a test route and its stops.
+ *
+ * INV-V3-05: stop_machines.stop_id is ON DELETE RESTRICT, so routes → stops CASCADE alone
+ * no longer works for any stop created through the multi-machine add-stop form — the old
+ * one-liner here failed with an FK error that was silently swallowed, leaking every such
+ * route. The machine assignments are removed first.
+ *
+ * Limits imposed by the DB guards (inv_v3_validate_stop_machine / inv_v3_guard_stop /
+ * inv_v3_guard_route_reactivation): assignments on a CANCELLED route, or on a completed /
+ * skipped stop, can never be deleted, and a cancelled route can't be un-cancelled. Such a
+ * route is left in place (cancelled routes are inert history) and a warning is logged
+ * instead of failing the test's cleanup.
+ */
 export async function deleteRoute(routeId: string) {
   const supabase = supabaseAdmin();
-  await supabase.from('routes').delete().eq('id', routeId);
+
+  const { data: route } = await supabase.from('routes').select('status').eq('id', routeId).maybeSingle();
+  if (!route) return;
+
+  const { data: stops, error: stopsError } = await supabase.from('stops').select('id').eq('route_id', routeId);
+  if (stopsError) {
+    throw new Error(`Unable to read stops for route cleanup: ${stopsError.message}`);
+  }
+  const stopIds = (stops ?? []).map((s) => s.id);
+
+  if (stopIds.length > 0) {
+    const { error: smError } = await supabase.from('stop_machines').delete().in('stop_id', stopIds);
+    if (smError) {
+      if (route.status === 'cancelled') {
+        console.warn(
+          `[e2e cleanup] Route ${routeId} is cancelled and keeps its machine assignments ` +
+            `(DB guard: ${smError.message}). Left in place as inert history.`,
+        );
+        return;
+      }
+      throw new Error(`Unable to delete stop machine assignments: ${smError.message}`);
+    }
+  }
+
+  const { error } = await supabase.from('routes').delete().eq('id', routeId);
+  if (error) {
+    throw new Error(`Unable to delete route ${routeId}: ${error.message}`);
+  }
 }
 
 // Clean precondition for route-template generation tests (e.g. WEB-TPL-20): cancels ONLY
@@ -116,7 +157,11 @@ export async function cancelRoutesForMachine(
   notesPrefix: string,
 ) {
   const supabase = supabaseAdmin();
-  const { data: stops, error: stopsError } = await supabase
+  // INV-V3-05: stops added through the web form keep their machines ONLY in stop_machines
+  // (stops.machine_id is NULL), while template-generated stops still carry the legacy
+  // column — so both shapes have to be matched, the same way the generator's own conflict
+  // check does (COALESCE(sm.machine_id, s.machine_id)).
+  const { data: legacyStops, error: stopsError } = await supabase
     .from('stops')
     .select('route_id, route:routes!inner(id,status,route_date,driver_id,notes)')
     .eq('machine_id', machineId)
@@ -129,7 +174,25 @@ export async function cancelRoutesForMachine(
     throw new Error(`Unable to find conflicting routes: ${stopsError.message}`);
   }
 
-  const routeIds = [...new Set((stops ?? []).map((s) => s.route_id))];
+  const { data: assignedStops, error: assignedError } = await supabase
+    .from('stop_machines')
+    .select('stop:stops!inner(route_id, route:routes!inner(id,status,route_date,driver_id,notes))')
+    .eq('machine_id', machineId)
+    .eq('stop.route.driver_id', driverId)
+    .eq('stop.route.route_date', routeDateIso)
+    .eq('stop.route.status', 'scheduled')
+    .ilike('stop.route.notes', `${notesPrefix}%`);
+
+  if (assignedError) {
+    throw new Error(`Unable to find conflicting multi-machine routes: ${assignedError.message}`);
+  }
+
+  const routeIds = [
+    ...new Set([
+      ...(legacyStops ?? []).map((s) => s.route_id),
+      ...(assignedStops ?? []).map((sm) => (sm.stop as unknown as { route_id: string }).route_id),
+    ]),
+  ];
   if (routeIds.length === 0) return;
 
   const { error } = await supabase.from('routes').update({ status: 'cancelled' }).in('id', routeIds);

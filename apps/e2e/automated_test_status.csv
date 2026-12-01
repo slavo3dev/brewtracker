@@ -12,7 +12,7 @@ WEB-AUTH-08,Forgot password is blocked with an empty email,tests/web-auth.spec.t
 WEB-AUTH-09,Reset link routes through /auth/recovery to /reset-password/update,tests/web-auth.spec.ts,Pass,
 WEB-AUTH-10,New password shorter than 8 characters is rejected,tests/web-auth.spec.ts,Pass,
 WEB-AUTH-11,Password confirmation mismatch is rejected,tests/web-auth.spec.ts,Pass,
-WEB-AUTH-12,Successful password reset shows confirmation and the new password works on next login,tests/web-auth.spec.ts,Fail,"Known defect (High): Supabase still issues the recovery link in the legacy implicit-flow format (#access_token=...&type=recovery in the URL fragment) instead of the query-param token_hash format the /auth/recovery route expects. After submitting the new password, the page stays on /reset-password/update with the token still in the URL fragment instead of redirecting to /reset-password/success. Fix: switch the Supabase Auth email template to the PKCE/token_hash recovery flow, or update /auth/recovery to also handle the implicit-flow hash fragment."
+WEB-AUTH-12,Successful password reset shows confirmation and the new password works on next login,tests/web-auth.spec.ts,Not run,Last recorded Fail predates the helper fix: generateRecoveryActionLink() now builds the /auth/recovery?token_hash=…&type=recovery link exactly like the email template instead of following Supabase's implicit-flow action_link. Requires the project's recovery email template to use {{ .TokenHash }}. Re-run to confirm.
 WEB-AUTH-13,Logged-out user on any /dashboard/* route is redirected to /login,tests/web-auth.spec.ts,Pass,
 WEB-AUTH-14,Active manager can access /dashboard/users,tests/web-auth.spec.ts,Pass,
 WEB-AUTH-15,Inactive admin account is blocked from the dashboard,tests/web-auth.spec.ts,Pass,
@@ -98,8 +98,8 @@ WEB-RT-09,Pagination shows 10 routes per page with Prev/Next,tests/web-routes.sp
 WEB-RT-10,Recurring vs one-off badge displays correctly,tests/web-routes.spec.ts,Pass,
 WEB-RT-11,Map preview requires 2+ geocoded stops,tests/web-routes.spec.ts,Pass,
 WEB-RT-12,"""Open in Google Maps"" generates the correct directions URL",tests/web-routes.spec.ts,Pass,
-WEB-RT-13,Add stop requires a client; the machine list is client-scoped,tests/web-route-stops.spec.ts,Pass,
-WEB-RT-14,Removing a stop requires dialog confirmation,tests/web-routes.spec.ts,Pass,
+WEB-RT-13,Add stop requires a client; machine checkboxes are client-scoped and submit needs ≥1 machine,tests/web-route-stops.spec.ts,Not run,Rewritten for the INV-V3-05 multi-machine add-stop form (checkboxes instead of a single machine select).
+WEB-RT-14,Removing a stop requires dialog confirmation,tests/web-routes.spec.ts,Not run,App fix applied 2026-12-01: deleteRouteStop() now removes stop_machines before the stop (INV-V3-05 FK RESTRICT). Re-run to confirm.
 WEB-RT-15,Cancelling a scheduled route,tests/web-routes.spec.ts,Pass,
 WEB-RT-16,Dismissing the cancel dialog changes nothing,tests/web-routes.spec.ts,Pass,
 WEB-RT-17,A route in progress or completed cannot be cancelled,tests/web-routes.spec.ts,Pass,
@@ -107,6 +107,11 @@ WEB-RT-18,A scheduled route with a started stop is rejected by the server,tests/
 WEB-RT-19,A cancelled route does not allow managing stops,tests/web-routes.spec.ts,Pass,
 WEB-RT-20,A route in progress does not allow managing stops,tests/web-routes.spec.ts,Pass,
 WEB-RT-21,Updating stop order,tests/web-routes.spec.ts,Pass,
+WEB-RT-22,"A stop can service several machines, each with its own Drink Count flag (UI + stop_machines rows)",tests/web-route-stops.spec.ts,Not run,
+WEB-RT-23,Changing client or unticking a machine resets dependent selections,tests/web-route-stops.spec.ts,Not run,
+WEB-RT-24,A client with no machines cannot be added as a stop,tests/web-route-stops.spec.ts,Not run,
+WEB-RT-25,"create_multi_machine_route_stop rejects invalid assignments server-side (foreign/empty/malformed/duplicate machine, cancelled route) with no partial stop",tests/web-route-stops.spec.ts,Not run,
+WEB-RT-26,A driver can read machine assignments only for stops on their own routes (stop_machines RLS),tests/web-route-stops.spec.ts,Not run,
 WEB-STOPEX-01,Adding a one-off stop exception for a specific date,tests/web-templates.spec.ts,Pass,
 WEB-STOPEX-02,Removing a recurring stop for a specific date,tests/web-templates.spec.ts,Pass,
 WEB-STOPEX-03,Remove-recurring-stop mode is disabled when the template has no stops,tests/web-templates.spec.ts,Pass,
@@ -128,6 +133,7 @@ WEB-SV-04,Metrics (Recent/In Progress/Completed) match the list,tests/web-servic
 WEB-SV-05,Empty state when there are no service visits,tests/web-service-visits.spec.ts,Skipped,"Skipped (safety, not a gap): testing this would require deleting all 100+ existing service-visit records (arrived_at set) across the whole shared database, not just for one driver/client — this is real/simulated activity from other project users. Needs an isolated test database to automate safely."
 WEB-SV-06,List does not expose photo/signature/drink-count details (documented gap),tests/web-service-visits.spec.ts,Pass,
 WEB-SV-07,A visit is not shown to the manager when the route's warehouse has no region set,tests/web-service-visits.spec.ts,Pass,"Documented region-scoping behavior, not a defect: the ""Managers can read stops in their region"" RLS policy treats a warehouse with no region as outside every manager's region, so the route/visit is simply invisible to all managers (correct, expected behavior)."
+WEB-SV-08,A multi-machine visit shows the machines that were serviced,tests/web-service-visits.spec.ts,Not run,App fix applied 2026-12-01: loadServiceVisits() now reads stop_machines with legacy stops.machine_id fallback; ServiceVisitCard lists every machine. Re-run to confirm.
 WEB-TCENT-01,Entry list shows all fields correctly,tests/web-timeclock-entries.spec.ts,Pass,
 WEB-TCENT-02,"Open entry shows ""Still open"" for clock out",tests/web-timeclock-entries.spec.ts,Pass,
 WEB-TCENT-03,Empty state when there are no time entries,tests/web-timeclock-entries.spec.ts,Skipped,"Skipped (safety, not a gap): testing this would require deleting all 800+ existing time entries in the shared database — real/simulated mobile activity history from other drivers on the project. Needs an isolated test database to automate safely."
@@ -201,9 +207,9 @@ WEB-USR-11,"""Send password reset"" is disabled for a user with no email",tests/
 WEB-USR-12,Activate/Deactivate changes is_active with confirmation,tests/web-users.spec.ts,Pass,
 WEB-USR-13,,-,Out of scope,Out of scope: the steps require the mobile app (deactivate on web -> check AccessDeniedScreen on mobile relaunch) — the Playwright suite only drives the web browser.
 WEB-USR-14,/dashboard/users is unreachable for non-user-manager accounts,tests/web-users.spec.ts,Pass,
-WEB-WH-01,Warehouse geofence can be updated and saved,tests/web-warehouses.spec.ts,Fail,"Known defect (High): saving any new geofence value crashes the page with a server error (""This page couldn't load — A server error occurred""), same root cause as WEB-WH-03. Confirmed via automated re-check: the new radius never persists either (submitted 212.5 ft, persisted value remained 492.13 ft, the original seed value; latitude/longitude do save correctly). Needs investigation in the geofence update server action (updateWarehouseGeofenceAction or equivalent)."
+WEB-WH-01,Warehouse geofence can be updated and saved,tests/web-warehouses.spec.ts,Not run,Last recorded Fail (2026-11-12) predates the fix: migration 20261116154201 widened warehouses.geofence_radius_meters to double precision (#114). Re-run to confirm.
 WEB-WH-02,Empty state when there are no warehouses,tests/web-warehouses.spec.ts,Skipped,"Skipped (safety, not a gap): would require deleting all warehouses from the shared database — they are actively used by routes/drivers in other test files, so deleting them would break the rest of the suite and real data. Needs an isolated test database."
-WEB-WH-03,Invalid geofence values (non-numeric/negative radius) are rejected,tests/web-warehouses.spec.ts,Fail,"Partial defect (Medium): a negative radius is correctly blocked client-side, but submitting a valid, new radius value crashes the page with a server error — same root cause as WEB-WH-01 (submitted 99 ft, persisted value remained 164.04 ft, the original seed value)."
+WEB-WH-03,Invalid geofence values (non-numeric/negative radius) are rejected,tests/web-warehouses.spec.ts,Not run,Last recorded Fail (2026-11-12) predates the fix: migration 20261116154201 widened warehouses.geofence_radius_meters to double precision (#114). Re-run to confirm.
 WEB-WH-04,,-,Out of scope,Out of scope: the steps require the mobile app (change the geofence on web -> check mobile clock-in against the new boundary) — the Playwright suite only drives the web browser.
 WEB-XFER-01,Changing the transfer direction swaps the From/To labels,tests/web-transfers.spec.ts,Pass,
 WEB-XFER-02,Submit is blocked without a selected warehouse,tests/web-transfers.spec.ts,Pass,

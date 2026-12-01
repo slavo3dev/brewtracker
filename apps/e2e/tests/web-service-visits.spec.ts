@@ -2,6 +2,12 @@ import { test, expect } from '../fixtures/test';
 import { LoginPage } from '../pages/LoginPage';
 import { ServiceVisitsPage } from '../pages/ServiceVisitsPage';
 import { createServiceVisitStop, deleteServiceVisitRoute } from '../helpers/serviceVisitSeed';
+import {
+  createMultiMachineClient,
+  createMultiMachineVisitStop,
+  deleteMultiMachineClient,
+  deleteMultiMachineVisitRoute,
+} from '../helpers/multiMachineSeed';
 
 const QA_DRIVER_ID = process.env.QA_DRIVER_ID!;
 const CLIENT_NAME = 'Genova Test Client';
@@ -168,5 +174,45 @@ test('WEB-SV-07: A visit is not shown to the manager when the route\'s warehouse
     await expect(visits.visitCard(CLIENT_NAME, DRIVER_NAME)).toHaveCount(0);
   } finally {
     await deleteServiceVisitRoute(route.routeId);
+  }
+});
+
+test('WEB-SV-08: A multi-machine visit shows the machines that were serviced', async ({ page }) => {
+  // INV-V3-05 regression guard. Stops created through the multi-machine form (and every
+  // stop the mobile app now services) keep their machines ONLY in stop_machines —
+  // stops.machine_id is NULL. loadServiceVisits()
+  // (apps/web/src/app/dashboard/service/service-visit.service.ts) must read stop_machines
+  // (falling back to the legacy column), or these visits render "No machine".
+
+  // Its own client (not "Genova Test Client"), so the card is unique without relying on the
+  // shared fixture's history.
+  const fixture = await createMultiMachineClient({ namePrefix: 'QA-MM-SV08', machineCount: 2 });
+  let routeId: string | null = null;
+
+  try {
+    const visit = await createMultiMachineVisitStop({
+      driverId: QA_DRIVER_ID,
+      warehouseId: process.env.QA_GENOVA_TEST_WAREHOUSE_ID!,
+      fixture,
+    });
+    routeId = visit.routeId;
+
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.login(process.env.QA_MANAGER_EMAIL!, process.env.QA_MANAGER_PASSWORD!);
+
+    const visits = new ServiceVisitsPage(page);
+    await visits.goto();
+
+    const card = visits.visitCard(fixture.clientName, DRIVER_NAME);
+    await expect(card).toHaveCount(1);
+    await visits.expectStatus(fixture.clientName, DRIVER_NAME, 'In Progress');
+    await expect(card).not.toContainText('No machine');
+    for (const machine of fixture.machines) {
+      await expect(card).toContainText(machine.name);
+    }
+  } finally {
+    if (routeId) await deleteMultiMachineVisitRoute(routeId);
+    await deleteMultiMachineClient(fixture);
   }
 });

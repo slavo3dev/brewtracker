@@ -10,6 +10,10 @@ type StopRow = {
   status: ServiceVisitListItem["status"];
   arrived_at: string | null;
   completed_at: string | null;
+  stop_machines: Array<{
+    machine_id: string;
+    sequence_number: number;
+  }> | null;
 };
 
 type RouteRow = {
@@ -37,6 +41,28 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+/**
+ * Machine ids serviced at a stop, in service order.
+ *
+ * INV-V3-05 stops keep their machines only in stop_machines
+ * (stops.machine_id is NULL). Older single-machine stops have no
+ * stop_machines rows and fall back to the legacy column — the same
+ * rule the mobile app uses when building a visit.
+ */
+export function getVisitMachineIds(
+  stop: Pick<StopRow, "machine_id" | "stop_machines">,
+): string[] {
+  const assignments = stop.stop_machines ?? [];
+
+  if (assignments.length > 0) {
+    return [...assignments]
+      .sort((a, b) => a.sequence_number - b.sequence_number)
+      .map((assignment) => assignment.machine_id);
+  }
+
+  return stop.machine_id ? [stop.machine_id] : [];
+}
+
 export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
   const supabase = await createClient();
 
@@ -61,7 +87,11 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
         machine_id,
         status,
         arrived_at,
-        completed_at
+        completed_at,
+        stop_machines (
+          machine_id,
+          sequence_number
+        )
       `,
     )
     .not("arrived_at", "is", null)
@@ -84,9 +114,7 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
 
   const clientIds = unique(stops.map((stop) => stop.client_id));
 
-  const machineIds = unique(
-    stops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
-  );
+  const machineIds = unique(stops.flatMap(getVisitMachineIds));
 
   /*
    * Load route, client and machine relationships.
@@ -225,9 +253,10 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
     const client = clientsById.get(stop.client_id)!;
     const driver = driversById.get(route.driver_id)!;
 
-    const machine = stop.machine_id
-      ? machinesById.get(stop.machine_id)
-      : undefined;
+    const machines = getVisitMachineIds(stop).flatMap((machineId) => {
+      const machine = machinesById.get(machineId);
+      return machine ? [machine] : [];
+    });
 
     return {
       id: stop.id,
@@ -243,13 +272,11 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
         name: client.name,
       },
 
-      machine: machine
-        ? {
-            id: machine.id,
-            name: machine.name,
-            serialNumber: machine.serial_number,
-          }
-        : null,
+      machines: machines.map((machine) => ({
+        id: machine.id,
+        name: machine.name,
+        serialNumber: machine.serial_number,
+      })),
 
       driver: {
         id: driver.id,

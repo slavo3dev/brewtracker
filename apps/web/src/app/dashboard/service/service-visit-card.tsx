@@ -91,7 +91,15 @@ function getStatusClass(status: ServiceVisitListItem["status"]): string {
 
 export function ServiceVisitCard({ visit }: Props) {
   const machineLabel =
-    visit.machine?.name ?? visit.machine?.serialNumber ?? "No machine";
+    visit.machines.length === 0
+      ? "No machine"
+      : visit.machines
+          .map((machine) =>
+            machine.name && machine.serialNumber
+              ? `${machine.name} · ${machine.serialNumber}`
+              : (machine.name ?? machine.serialNumber ?? machine.id),
+          )
+          .join(", ");
 
   return (
     <article className="rounded-2xl border border-latte-200 bg-crema-0 p-5 shadow-sm">
@@ -107,10 +115,6 @@ export function ServiceVisitCard({ visit }: Props) {
 
           <p className="mt-1 text-sm text-steam-400">
             {machineLabel}
-
-            {visit.machine?.serialNumber && visit.machine.name
-              ? ` · ${visit.machine.serialNumber}`
-              : ""}
           </p>
         </div>
 

@@ -140,33 +140,71 @@ export class RoutesPage {
     return this.page.getByRole('combobox').filter({ has: this.page.locator('option', { hasText: 'Select client' }) });
   }
 
-  private machineSelect() {
-    return this.page
-      .getByRole('combobox')
-      .filter({ has: this.page.locator('option', { hasText: /Select a client first|No machine selected/ }) });
+  // INV-V3-05: the add-stop form no longer has a single machine <select>. It renders one
+  // checkbox per machine of the selected client (name="machineIds"), and — only once a
+  // machine is ticked — a nested "Require Drink Count" checkbox for that machine. Everything
+  // below is scoped to THIS form so the toggle button / other cards can't be hit by accident.
+  addStopForm() {
+    return this.page.locator('form').filter({ has: this.clientSelect() });
+  }
+
+  machineCheckbox(machineLabel: string) {
+    return this.addStopForm().getByRole('checkbox', { name: machineLabel, exact: true });
+  }
+
+  // The drink-count checkbox is rendered inside the same bordered box as its machine
+  // checkbox; that box is the nearest div containing the machine's checkbox.
+  drinkCountCheckbox(machineLabel: string) {
+    return this.addStopForm()
+      .locator('div.rounded-xl')
+      .filter({ has: this.machineCheckbox(machineLabel) })
+      .getByRole('checkbox', { name: 'Require Drink Count' });
+  }
+
+  addStopSubmitButton() {
+    return this.addStopForm().getByRole('button', { name: 'Add stop', exact: true });
   }
 
   async expectMachineRequiresClientFirst() {
-    await expect(this.machineSelect()).toHaveText('Select a client first');
+    await expect(this.addStopForm().getByText('Select a client first.')).toBeVisible();
+    await expect(this.addStopForm().locator('input[name="machineIds"]')).toHaveCount(0);
+  }
+
+  async expectClientHasNoMachines() {
+    await expect(this.addStopForm().getByText('This client has no assigned machines.')).toBeVisible();
+    await expect(this.addStopForm().locator('input[name="machineIds"]')).toHaveCount(0);
+  }
+
+  async expectSelectedMachineCount(count: number) {
+    await expect(this.addStopForm().getByText(`${count} machine${count === 1 ? '' : 's'} selected`)).toBeVisible();
   }
 
   async selectStopClient(label: string) {
     await this.clientSelect().selectOption({ label });
   }
 
-  async selectStopMachine(label: string) {
-    await this.machineSelect().selectOption({ label });
+  async selectStopMachines(machineLabels: string[], options: { drinkCount?: string[] } = {}) {
+    for (const label of machineLabels) {
+      await this.machineCheckbox(label).check();
+    }
+    for (const label of options.drinkCount ?? []) {
+      await this.drinkCountCheckbox(label).check();
+    }
   }
 
   async submitAddStopForm() {
-    await this.page.getByRole('button', { name: 'Add stop', exact: true }).click();
+    await this.addStopSubmitButton().click();
   }
 
-  async addStopToExpandedRoute(clientLabel: string, machineLabel: string) {
+  async addStopToExpandedRoute(
+    clientLabel: string,
+    machineLabels: string | string[],
+    options: { drinkCount?: string[] } = {},
+  ) {
     const stopsBefore = await this.getStopCountInExpandedCard();
     await this.openAddStopForm();
     await this.selectStopClient(clientLabel);
-    await this.selectStopMachine(machineLabel);
+    await this.selectStopMachines(Array.isArray(machineLabels) ? machineLabels : [machineLabels], options);
     await this.submitAddStopForm();
     // Waiting for the transient "Adding stop..." text to DISAPPEAR is unreliable — the
     // assertion can pass BEFORE that text even appears (the click hasn't reached a React
@@ -182,8 +220,39 @@ export class RoutesPage {
     await expect(this.expandedRouteCard().getByText(expectedMessage)).toBeVisible();
   }
 
+  // Labels of the machine checkboxes currently offered for the selected client.
   async getMachineOptionLabels(): Promise<string[]> {
-    return this.machineSelect().locator('option').allInnerTexts();
+    const labels = await this.addStopForm()
+      .locator('label', { has: this.page.locator('input[name="machineIds"]') })
+      .allInnerTexts();
+    return labels.map((l) => l.trim());
+  }
+
+  // The "Machines (n)" block that StopRow renders for every stop: names in sequence order and
+  // which of them carry the "Drink Count" badge.
+  stopRow(clientName: string) {
+    return this.expandedRouteCard()
+      .locator('div.mt-4.grid.gap-3 > *')
+      .filter({ has: this.page.locator('p.font-medium.text-espresso-950', { hasText: clientName }) });
+  }
+
+  async getStopMachines(clientName: string): Promise<{
+    heading: string;
+    machines: Array<{ name: string; drinkCount: boolean }>;
+  }> {
+    const row = this.stopRow(clientName);
+    const heading = (await row.getByText(/^Machines \(\d+\)$/).innerText()).trim();
+    const items = row.locator('ul > li');
+    const count = await items.count();
+    const machines: Array<{ name: string; drinkCount: boolean }> = [];
+    for (let i = 0; i < count; i++) {
+      const item = items.nth(i);
+      machines.push({
+        name: (await item.locator('span').first().innerText()).trim(),
+        drinkCount: (await item.getByText('Drink Count', { exact: true }).count()) > 0,
+      });
+    }
+    return { heading, machines };
   }
 
   async clearDateFilter() {
