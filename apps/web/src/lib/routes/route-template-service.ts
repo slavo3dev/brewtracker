@@ -69,14 +69,13 @@ export type UpdateRouteTemplateInput = {
 
 export type AddRouteTemplateStopInput = {
   routeTemplateId: string;
-
   clientId: string;
-  machineId: string | null;
+
+  machineIds: string[];
+  drinkCountMachineIds: string[];
 
   scheduledStartTime: string | null;
   scheduledEndTime: string | null;
-
-  drinkCountRequired: boolean;
 
   notes: string | null;
 };
@@ -280,29 +279,42 @@ export async function addRouteTemplateStop(
     "Client",
   );
 
+  if (input.machineIds.length === 0) {
+    throw new Error("Select at least one machine.");
+  }
+
+  const machineIds = new Set(input.machineIds);
+  const drinkCountIds = new Set(input.drinkCountMachineIds);
+
+  if (machineIds.size !== input.machineIds.length) {
+    throw new Error("Duplicate machine selections are not allowed.");
+  }
+
+  if (
+    drinkCountIds.size !== input.drinkCountMachineIds.length ||
+    input.drinkCountMachineIds.some(
+      (machineId) => !machineIds.has(machineId),
+    )
+  ) {
+    throw new Error("Invalid Drink Count machine selection.");
+  }
+
+  const machines = input.machineIds.map((machineId) => ({
+    machine_id: machineId,
+    drink_count_required: drinkCountIds.has(machineId),
+  }));
+
   const { error } = await supabase.rpc(
-    "add_route_template_stop_checked",
+    "create_multi_machine_template_stop",
     {
-      p_route_template_id:
-        input.routeTemplateId,
-
-      p_client_id:
-        input.clientId,
-
-      p_machine_id:
-        input.machineId ?? undefined,
-
+      p_route_template_id: input.routeTemplateId,
+      p_client_id: input.clientId,
+      p_machines: machines,
       p_scheduled_start_time:
         input.scheduledStartTime ?? undefined,
-
       p_scheduled_end_time:
         input.scheduledEndTime ?? undefined,
-
-      p_drink_count_required:
-        input.drinkCountRequired,
-
-      p_notes:
-        input.notes?.trim() || undefined,
+      p_notes: input.notes?.trim() || undefined,
     },
   );
 

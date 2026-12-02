@@ -292,10 +292,13 @@ export async function addRouteTemplateStopAction(
     "clientId",
   );
 
-  const machineId = getOptionalText(
-    formData,
-    "machineId",
-  );
+  const machineIds = formData
+    .getAll("machineIds")
+    .filter((value): value is string => typeof value === "string");
+
+  const drinkCountMachineIds = formData
+    .getAll("drinkCountMachineIds")
+    .filter((value): value is string => typeof value === "string");
 
   if (!routeTemplateId) {
     return {
@@ -311,34 +314,50 @@ export async function addRouteTemplateStopAction(
     };
   }
 
+  if (machineIds.length === 0) {
+    return {
+      error: "Select at least one machine.",
+      success: null,
+    };
+  }
+
+  const selectedMachineIds = new Set(machineIds);
+  const requiredDrinkCountIds = new Set(drinkCountMachineIds);
+
+  if (selectedMachineIds.size !== machineIds.length) {
+    return {
+      error: "Duplicate machine selections are not allowed.",
+      success: null,
+    };
+  }
+
+  if (
+    requiredDrinkCountIds.size !== drinkCountMachineIds.length ||
+    drinkCountMachineIds.some(
+      (machineId) => !selectedMachineIds.has(machineId),
+    )
+  ) {
+    return {
+      error: "Invalid Drink Count machine selection.",
+      success: null,
+    };
+  }
+
   try {
     await addRouteTemplateStop({
       routeTemplateId,
       clientId,
-      machineId,
+
+      machineIds,
+      drinkCountMachineIds,
 
       scheduledStartTime:
-        getOptionalText(
-          formData,
-          "scheduledStartTime",
-        ),
+        getOptionalText(formData, "scheduledStartTime"),
 
       scheduledEndTime:
-        getOptionalText(
-          formData,
-          "scheduledEndTime",
-        ),
+        getOptionalText(formData, "scheduledEndTime"),
 
-      drinkCountRequired:
-        getCheckbox(
-          formData,
-          "drinkCountRequired",
-        ),
-
-      notes: getOptionalText(
-        formData,
-        "notes",
-      ),
+      notes: getOptionalText(formData, "notes"),
     });
 
     revalidateRoutePages();
