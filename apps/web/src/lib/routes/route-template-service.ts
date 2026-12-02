@@ -19,6 +19,12 @@ export type RouteTemplateStop = RouteTemplateStopRow & {
   client: Pick<ClientRow, "id" | "name" | "address" | "city"> | null;
 
   machine: Pick<MachineRow, "id" | "name" | "serial_number"> | null;
+
+  stopMachines: {
+    machine_id: string;
+    drink_count_required: boolean;
+    machine: Pick<MachineRow, "id" | "name" | "serial_number"> | null;
+  }[];
 };
 
 export type RouteTemplate = RouteTemplateRow & {
@@ -142,6 +148,15 @@ export async function getRouteTemplates(): Promise<RouteTemplate[]> {
             id,
             name,
             serial_number
+          ),
+          stopMachines:route_template_stop_machines (
+            machine_id,
+            drink_count_required,
+            machine:machines (
+              id,
+              name,
+              serial_number
+            )
           )
         )
       `,
@@ -219,48 +234,33 @@ export async function updateRouteTemplate(
 ): Promise<void> {
   const supabase = createAdminClient();
 
-  const name = normalizeRequiredText(
-    input.name,
-    "Template name",
-  );
+  const name = normalizeRequiredText(input.name, "Template name");
 
-  normalizeRequiredText(
-    input.driverId,
-    "Driver",
-  );
+  normalizeRequiredText(input.driverId, "Driver");
 
-  normalizeRequiredText(
-    input.warehouseId,
-    "Warehouse",
-  );
+  normalizeRequiredText(input.warehouseId, "Warehouse");
 
-  const { error } = await supabase.rpc(
-    "update_route_template_checked",
-    {
-      p_route_template_id: input.id,
+  const { error } = await supabase.rpc("update_route_template_checked", {
+    p_route_template_id: input.id,
 
-      p_name: name,
+    p_name: name,
 
-      p_driver_id: input.driverId,
-      p_warehouse_id: input.warehouseId,
+    p_driver_id: input.driverId,
+    p_warehouse_id: input.warehouseId,
 
-      p_monday: input.monday,
-      p_tuesday: input.tuesday,
-      p_wednesday: input.wednesday,
-      p_thursday: input.thursday,
-      p_friday: input.friday,
-      p_saturday: input.saturday,
-      p_sunday: input.sunday,
+    p_monday: input.monday,
+    p_tuesday: input.tuesday,
+    p_wednesday: input.wednesday,
+    p_thursday: input.thursday,
+    p_friday: input.friday,
+    p_saturday: input.saturday,
+    p_sunday: input.sunday,
 
-      p_notes:
-        input.notes?.trim() || undefined,
-    },
-  );
+    p_notes: input.notes?.trim() || undefined,
+  });
 
   if (error) {
-    throw new Error(
-      `Unable to update route template: ${error.message}`,
-    );
+    throw new Error(`Unable to update route template: ${error.message}`);
   }
 }
 
@@ -269,15 +269,9 @@ export async function addRouteTemplateStop(
 ): Promise<void> {
   const supabase = createAdminClient();
 
-  normalizeRequiredText(
-    input.routeTemplateId,
-    "Route template",
-  );
+  normalizeRequiredText(input.routeTemplateId, "Route template");
 
-  normalizeRequiredText(
-    input.clientId,
-    "Client",
-  );
+  normalizeRequiredText(input.clientId, "Client");
 
   if (input.machineIds.length === 0) {
     throw new Error("Select at least one machine.");
@@ -292,9 +286,7 @@ export async function addRouteTemplateStop(
 
   if (
     drinkCountIds.size !== input.drinkCountMachineIds.length ||
-    input.drinkCountMachineIds.some(
-      (machineId) => !machineIds.has(machineId),
-    )
+    input.drinkCountMachineIds.some((machineId) => !machineIds.has(machineId))
   ) {
     throw new Error("Invalid Drink Count machine selection.");
   }
@@ -304,24 +296,17 @@ export async function addRouteTemplateStop(
     drink_count_required: drinkCountIds.has(machineId),
   }));
 
-  const { error } = await supabase.rpc(
-    "create_multi_machine_template_stop",
-    {
-      p_route_template_id: input.routeTemplateId,
-      p_client_id: input.clientId,
-      p_machines: machines,
-      p_scheduled_start_time:
-        input.scheduledStartTime ?? undefined,
-      p_scheduled_end_time:
-        input.scheduledEndTime ?? undefined,
-      p_notes: input.notes?.trim() || undefined,
-    },
-  );
+  const { error } = await supabase.rpc("create_multi_machine_template_stop", {
+    p_route_template_id: input.routeTemplateId,
+    p_client_id: input.clientId,
+    p_machines: machines,
+    p_scheduled_start_time: input.scheduledStartTime ?? undefined,
+    p_scheduled_end_time: input.scheduledEndTime ?? undefined,
+    p_notes: input.notes?.trim() || undefined,
+  });
 
   if (error) {
-    throw new Error(
-      `Unable to add route template stop: ${error.message}`,
-    );
+    throw new Error(`Unable to add route template stop: ${error.message}`);
   }
 }
 
@@ -432,18 +417,12 @@ export async function setRouteTemplateActive(
 ): Promise<void> {
   const supabase = createAdminClient();
 
-  normalizeRequiredText(
-    templateId,
-    "Route template",
-  );
+  normalizeRequiredText(templateId, "Route template");
 
-  const { error } = await supabase.rpc(
-    "set_route_template_active",
-    {
-      p_route_template_id: templateId,
-      p_is_active: isActive,
-    },
-  );
+  const { error } = await supabase.rpc("set_route_template_active", {
+    p_route_template_id: templateId,
+    p_is_active: isActive,
+  });
 
   if (error) {
     throw new Error(
@@ -454,26 +433,16 @@ export async function setRouteTemplateActive(
   }
 }
 
-export async function deleteRouteTemplate(
-  templateId: string,
-): Promise<void> {
+export async function deleteRouteTemplate(templateId: string): Promise<void> {
   const supabase = createAdminClient();
 
-  normalizeRequiredText(
-    templateId,
-    "Route template",
-  );
+  normalizeRequiredText(templateId, "Route template");
 
-  const { error } = await supabase.rpc(
-    "delete_route_template",
-    {
-      p_route_template_id: templateId,
-    },
-  );
+  const { error } = await supabase.rpc("delete_route_template", {
+    p_route_template_id: templateId,
+  });
 
   if (error) {
-    throw new Error(
-      `Unable to delete route template: ${error.message}`,
-    );
+    throw new Error(`Unable to delete route template: ${error.message}`);
   }
 }

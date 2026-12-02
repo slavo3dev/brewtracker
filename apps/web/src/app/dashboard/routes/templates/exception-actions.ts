@@ -26,10 +26,7 @@ function readRequiredString(formData: FormData, name: string): string {
   return value.trim();
 }
 
-function readOptionalString(
-  formData: FormData,
-  name: string,
-): string | null {
+function readOptionalString(formData: FormData, name: string): string | null {
   const value = formData.get(name);
 
   if (typeof value !== "string") {
@@ -53,15 +50,9 @@ export async function saveRouteTemplateExceptionAction(
   try {
     const profile = await requireRouteManager();
 
-    const routeTemplateId = readRequiredString(
-      formData,
-      "routeTemplateId",
-    );
+    const routeTemplateId = readRequiredString(formData, "routeTemplateId");
 
-    const exceptionDate = readRequiredString(
-      formData,
-      "exceptionDate",
-    );
+    const exceptionDate = readRequiredString(formData, "exceptionDate");
 
     const mode = readRequiredString(formData, "mode");
 
@@ -69,10 +60,7 @@ export async function saveRouteTemplateExceptionAction(
       throw new Error("Invalid route exception type.");
     }
 
-    const overrideDriverId = readOptionalString(
-      formData,
-      "overrideDriverId",
-    );
+    const overrideDriverId = readOptionalString(formData, "overrideDriverId");
 
     const notes = readOptionalString(formData, "notes");
 
@@ -113,34 +101,48 @@ export async function addRouteStopExceptionAction(
   try {
     const profile = await requireRouteManager();
 
-    const routeTemplateId = readRequiredString(
-      formData,
-      "routeTemplateId",
-    );
+    const routeTemplateId = readRequiredString(formData, "routeTemplateId");
 
-    const exceptionDate = readRequiredString(
-      formData,
-      "exceptionDate",
-    );
+    const exceptionDate = readRequiredString(formData, "exceptionDate");
 
     const clientId = readRequiredString(formData, "clientId");
 
-    const machineId = readOptionalString(formData, "machineId");
+    const machineIds = formData
+      .getAll("machineIds")
+      .filter((value): value is string => typeof value === "string");
+
+    const drinkCountMachineIds = formData
+      .getAll("drinkCountMachineIds")
+      .filter((value): value is string => typeof value === "string");
+
+    if (machineIds.length === 0) {
+      throw new Error("Select at least one machine.");
+    }
+
+    const selectedMachineIds = new Set(machineIds);
+    const requiredDrinkCountIds = new Set(drinkCountMachineIds);
+
+    if (selectedMachineIds.size !== machineIds.length) {
+      throw new Error("Duplicate machine selections are not allowed.");
+    }
+
+    if (
+      requiredDrinkCountIds.size !== drinkCountMachineIds.length ||
+      drinkCountMachineIds.some(
+        (machineId) => !selectedMachineIds.has(machineId),
+      )
+    ) {
+      throw new Error("Invalid Drink Count machine selection.");
+    }
 
     const scheduledStartTime = readOptionalString(
       formData,
       "scheduledStartTime",
     );
 
-    const scheduledEndTime = readOptionalString(
-      formData,
-      "scheduledEndTime",
-    );
+    const scheduledEndTime = readOptionalString(formData, "scheduledEndTime");
 
     const notes = readOptionalString(formData, "notes");
-
-    const drinkCountRequired =
-      formData.get("drinkCountRequired") === "on";
 
     if (
       scheduledStartTime &&
@@ -156,10 +158,10 @@ export async function addRouteStopExceptionAction(
       routeTemplateId,
       exceptionDate,
       clientId,
-      machineId,
+      machineIds,
+      drinkCountMachineIds,
       scheduledStartTime,
       scheduledEndTime,
-      drinkCountRequired,
       notes,
       createdBy: profile.id,
     });
@@ -174,9 +176,7 @@ export async function addRouteStopExceptionAction(
     return {
       ok: false,
       message:
-        error instanceof Error
-          ? error.message
-          : "Unable to add one-off stop.",
+        error instanceof Error ? error.message : "Unable to add one-off stop.",
     };
   }
 }
@@ -188,15 +188,9 @@ export async function removeRouteStopExceptionAction(
   try {
     const profile = await requireRouteManager();
 
-    const routeTemplateId = readRequiredString(
-      formData,
-      "routeTemplateId",
-    );
+    const routeTemplateId = readRequiredString(formData, "routeTemplateId");
 
-    const exceptionDate = readRequiredString(
-      formData,
-      "exceptionDate",
-    );
+    const exceptionDate = readRequiredString(formData, "exceptionDate");
 
     const routeTemplateStopId = readRequiredString(
       formData,

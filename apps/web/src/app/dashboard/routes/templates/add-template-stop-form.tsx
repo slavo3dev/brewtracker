@@ -36,9 +36,10 @@ export function AddTemplateStopForm({
 
   const [selectedClientId, setSelectedClientId] = useState("");
   const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
-  const [drinkCountMachineIds, setDrinkCountMachineIds] = useState<string[]>([]);
-  const [requireAllDrinkCounts, setRequireAllDrinkCounts] =
-  useState(false);
+  const [drinkCountMachineIds, setDrinkCountMachineIds] = useState<string[]>(
+    [],
+  );
+  const [requireAllDrinkCounts, setRequireAllDrinkCounts] = useState(false);
   const [state, formAction, pending] = useActionState(
     addRouteTemplateStopAction,
     initialState,
@@ -107,9 +108,7 @@ export function AddTemplateStopForm({
         </div>
 
         <div>
-          <p className="text-sm font-medium text-espresso-800">
-            Machines
-          </p>
+          <p className="text-sm font-medium text-espresso-800">Machines</p>
 
           <label className="flex items-center gap-2 text-sm font-medium text-espresso-800">
             <input
@@ -127,7 +126,9 @@ export function AddTemplateStopForm({
           <div className="mt-2 space-y-2 rounded-xl border border-latte-200 bg-white p-3">
             {availableMachines.length === 0 ? (
               <p className="text-sm text-espresso-600">
-                Select a client with available machines.
+                {selectedClientId
+                  ? "No available machines for this client."
+                  : "Select a client to view available machines."}
               </p>
             ) : (
               availableMachines.map((machine) => {
@@ -160,9 +161,7 @@ export function AddTemplateStopForm({
                         }}
                       />
 
-                      {machine.name ??
-                        machine.serial_number ??
-                        "Machine"}
+                      {machine.name ?? machine.serial_number ?? "Machine"}
 
                       {machine.name && machine.serial_number
                         ? ` · ${machine.serial_number}`
@@ -183,13 +182,10 @@ export function AddTemplateStopForm({
                             setDrinkCountMachineIds((ids) =>
                               event.target.checked
                                 ? [...ids, machine.id]
-                                : ids.filter(
-                                    (id) => id !== machine.id,
-                                  ),
+                                : ids.filter((id) => id !== machine.id),
                             )
                           }
                         />
-
                         Drink Count required
                       </label>
                     ) : null}
@@ -203,8 +199,7 @@ export function AddTemplateStopForm({
         {selectedMachineIds
           .filter(
             (machineId) =>
-              requireAllDrinkCounts ||
-              drinkCountMachineIds.includes(machineId),
+              requireAllDrinkCounts || drinkCountMachineIds.includes(machineId),
           )
           .map((machineId) => (
             <input
@@ -284,9 +279,7 @@ export function AddTemplateStopForm({
         <button
           type="submit"
           disabled={
-            pending ||
-            !selectedClientId ||
-            selectedMachineIds.length === 0
+            pending || !selectedClientId || selectedMachineIds.length === 0
           }
           className="rounded-xl bg-copper-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-copper-700 disabled:cursor-not-allowed disabled:opacity-60"
         >

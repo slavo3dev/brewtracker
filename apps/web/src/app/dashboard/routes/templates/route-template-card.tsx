@@ -106,7 +106,7 @@ export function RouteTemplateCard({
   const activeDays = weekdayLabels.filter(([name]) => template[name]);
 
   const existingMachineIds = template.stops.flatMap((stop) =>
-    stop.machine_id ? [stop.machine_id] : [],
+    stop.stopMachines.map((assignment) => assignment.machine_id),
   );
 
   return (
@@ -186,20 +186,14 @@ export function RouteTemplateCard({
                   }
                 }}
               >
-                <input
-                  type="hidden"
-                  name="templateId"
-                  value={template.id}
-                />
+                <input type="hidden" name="templateId" value={template.id} />
 
                 <button
                   type="submit"
                   disabled={deletePending}
                   className="rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {deletePending
-                    ? "Deleting..."
-                    : "Delete"}
+                  {deletePending ? "Deleting..." : "Delete"}
                 </button>
               </form>
             ) : null}
@@ -242,19 +236,13 @@ export function RouteTemplateCard({
         ) : null}
 
         {deleteState.error ? (
-          <p
-            role="alert"
-            className="mt-4 text-sm text-red-700"
-          >
+          <p role="alert" className="mt-4 text-sm text-red-700">
             {deleteState.error}
           </p>
         ) : null}
 
         {deleteState.success ? (
-          <p
-            role="status"
-            className="mt-4 text-sm text-green-700"
-          >
+          <p role="status" className="mt-4 text-sm text-green-700">
             {deleteState.success}
           </p>
         ) : null}
@@ -376,9 +364,7 @@ export function RouteTemplateCard({
         <div className="mt-6 border-t border-latte-200 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h5 className="font-medium text-espresso-950">
-                Stop exceptions
-              </h5>
+              <h5 className="font-medium text-espresso-950">Stop exceptions</h5>
 
               <p className="mt-1 text-sm leading-6 text-steam-400">
                 Add a one-off stop or remove a recurring stop for one specific
@@ -388,9 +374,7 @@ export function RouteTemplateCard({
 
             <button
               type="button"
-              onClick={() =>
-                setAddingStopException((current) => !current)
-              }
+              onClick={() => setAddingStopException((current) => !current)}
               className="rounded-xl border border-latte-200 bg-white px-3 py-2 text-sm font-medium text-espresso-800 transition hover:bg-latte-50"
             >
               {addingStopException ? "Cancel" : "+ Stop Exception"}
@@ -462,27 +446,29 @@ function TemplateStopRow({
             {stop.client?.name ?? "Unknown client"}
           </p>
 
-          <p className="mt-1 text-sm text-steam-400">
-            {stop.machine
-              ? `${stop.machine.name ?? "Machine"}${
-                  stop.machine.serial_number
-                    ? ` · ${stop.machine.serial_number}`
-                    : ""
-                }`
-              : "No machine"}
-          </p>
+          <div className="mt-2 space-y-1">
+            {stop.stopMachines.map((assignment) => (
+              <p key={assignment.machine_id} className="text-sm text-steam-400">
+                {assignment.machine?.name ??
+                  assignment.machine?.serial_number ??
+                  "Unknown machine"}
+
+                {assignment.machine?.name && assignment.machine?.serial_number
+                  ? ` · ${assignment.machine.serial_number}`
+                  : ""}
+
+                {assignment.drink_count_required
+                  ? " · Drink Count required"
+                  : ""}
+              </p>
+            ))}
+          </div>
 
           {startTime || endTime ? (
             <p className="mt-1 text-xs text-steam-400">
               Planned: {startTime ?? "—"}
               {" – "}
               {endTime ?? "—"}
-            </p>
-          ) : null}
-
-          {stop.drink_count_required ? (
-            <p className="mt-1 text-xs font-medium text-copper-700">
-              Drink Count required
             </p>
           ) : null}
 
@@ -615,16 +601,12 @@ function RouteStopExceptionRow({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-espresso-950">
-              {date}
-            </p>
+            <p className="font-medium text-espresso-950">{date}</p>
 
             <span
               className={[
                 "rounded-full px-2.5 py-1 text-xs font-medium",
-                isAdd
-                  ? "bg-green-50 text-green-700"
-                  : "bg-red-50 text-red-700",
+                isAdd ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700",
               ].join(" ")}
             >
               {isAdd ? "One-off stop" : "Recurring stop removed"}
@@ -633,35 +615,49 @@ function RouteStopExceptionRow({
 
           {isAdd ? (
             <>
-              <p className="mt-2 text-sm text-steam-400">
-                <span className="font-medium text-espresso-800">
-                  {exception.client?.name ?? "Unknown client"}
-                </span>
-
-                {exception.machine?.serial_number
-                  ? ` · ${exception.machine.serial_number}`
-                  : ""}
+              <p className="mt-2 text-sm font-medium text-espresso-800">
+                {exception.client?.name ?? "Unknown client"}
               </p>
 
+              <div className="mt-2 space-y-1">
+                {exception.stopMachines.map((assignment) => (
+                  <div
+                    key={assignment.machine_id}
+                    className="flex flex-wrap items-center gap-2 text-sm text-steam-400"
+                  >
+                    <span>
+                      {assignment.machine?.name ??
+                        assignment.machine?.serial_number ??
+                        "Unknown machine"}
+
+                      {assignment.machine?.serial_number &&
+                      assignment.machine?.name
+                        ? ` · ${assignment.machine.serial_number}`
+                        : ""}
+                    </span>
+
+                    {assignment.drink_count_required ? (
+                      <span className="rounded-full bg-copper-50 px-2 py-0.5 text-xs font-medium text-copper-700">
+                        Drink Count required
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
               {startTime || endTime ? (
-                <p className="mt-1 text-xs text-steam-400">
+                <p className="mt-2 text-xs text-steam-400">
                   Planned: {startTime ?? "—"}
                   {" – "}
                   {endTime ?? "—"}
-                </p>
-              ) : null}
-
-              {exception.drink_count_required ? (
-                <p className="mt-1 text-xs font-medium text-copper-700">
-                  Drink Count required
                 </p>
               ) : null}
             </>
           ) : (
             <p className="mt-2 text-sm text-steam-400">
               Template stop #
-              {exception.routeTemplateStop?.sequence_number ?? "—"} will
-              not be included for this date.
+              {exception.routeTemplateStop?.sequence_number ?? "—"} will not be
+              included for this date.
             </p>
           )}
 

@@ -44,7 +44,7 @@ export function RouteCard({ route, clients, machines }: Props) {
 
   const canCancel = route.status === "scheduled";
   const canManageStops = route.status === "scheduled";
-  
+
   const sortedStops = [...route.stops].sort(
     (a, b) => a.sequence_number - b.sequence_number,
   );
@@ -143,11 +143,7 @@ export function RouteCard({ route, clients, machines }: Props) {
                     }
                   }}
                 >
-                  <input
-                    type="hidden"
-                    name="routeId"
-                    value={route.id}
-                  />
+                  <input type="hidden" name="routeId" value={route.id} />
 
                   <SubmitButton
                     pendingLabel="Cancelling…"
@@ -208,11 +204,7 @@ export function RouteCard({ route, clients, machines }: Props) {
               </div>
             ) : (
               sortedStops.map((stop) => (
-                <StopRow
-                  key={stop.id}
-                  stop={stop}
-                  canManage={canManageStops}
-                />
+                <StopRow key={stop.id} stop={stop} canManage={canManageStops} />
               ))
             )}
           </div>
@@ -280,6 +272,11 @@ function StopRow({
                       {assignment.machine?.name ??
                         assignment.machine?.serial_number ??
                         assignment.machine_id}
+
+                      {assignment.machine?.name &&
+                      assignment.machine?.serial_number
+                        ? ` · ${assignment.machine.serial_number}`
+                        : ""}
                     </span>
 
                     {assignment.drink_count_required && (
