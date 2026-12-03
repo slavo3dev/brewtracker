@@ -18,7 +18,9 @@ import { createMultiMachineVisit } from "./state/multi-machine-visit.factory";
 import { advanceMultiMachineVisitStep } from "./state/multi-machine-visit.workflow";
 import { advanceActiveMachine } from "./state/multi-machine-visit.transitions";
 import {
-  loadMultiMachineServiceVisit,
+  listMultiMachineServiceVisits,
+  loadMultiMachineServiceVisitForStop,
+  loadMultiMachineServiceVisit, // Temporary until 07-B-2B
   saveMultiMachineServiceVisit,
   removeMultiMachineServiceVisit,
   recoverInterruptedPhotoUploads,
@@ -54,6 +56,10 @@ import {
 
 type ServiceVisitContextValue = {
   unifiedVisit: MultiMachineServiceVisit | null;
+  savedVisits: MultiMachineServiceVisit[];
+  activateVisitForStop: (
+    stopId: string,
+  ) => Promise<MultiMachineServiceVisit | null>;
   unifiedBeforePhotos: ReturnType<typeof useUnifiedBeforePhotosStep>;
   claimUnifiedBeforePhotoUpload: (
     machineId: string,
@@ -124,6 +130,10 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
   const [unifiedVisit, setUnifiedVisit] =
     useState<MultiMachineServiceVisit | null>(null);
 
+  const [savedVisits, setSavedVisits] = useState<
+    MultiMachineServiceVisit[]
+  >([]);
+
   const restoreRequestRef = useRef(0);
 
   const restoreInProgressRef = useRef(false);
@@ -164,6 +174,121 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     authGeneration,
     getAuthGeneration,
   });
+
+  const refreshSavedVisits = useCallback(async () => {
+    if (authStatus !== "authenticated" || !userId) {
+      setSavedVisits([]);
+      return [];
+    }
+
+    const generation = getAuthGeneration();
+
+    const visits = await listMultiMachineServiceVisits(userId);
+
+    if (getAuthGeneration() !== generation) {
+      throw new Error(
+        "Authentication changed while loading saved visits.",
+      );
+    }
+
+    setSavedVisits(visits);
+
+    return visits;
+  }, [authStatus, userId, getAuthGeneration]);
+
+  const activateVisitForStop = useCallback(
+    async (
+      stopId: string,
+    ): Promise<MultiMachineServiceVisit | null> => {
+      if (authStatus !== "authenticated" || !userId) {
+        throw new Error("You must be signed in.");
+      }
+
+      if (restoreInProgressRef.current) {
+        throw new Error(
+          "Wait for visit restoration to finish.",
+        );
+      }
+
+      if (unifiedStartInProgressRef.current) {
+        throw new Error(
+          "Wait for the service visit to finish starting.",
+        );
+      }
+
+      if (photoSyncInProgressRef.current) {
+        throw new Error(
+          "Wait for photo synchronization to finish before switching visits.",
+        );
+      }
+
+      const generation = getAuthGeneration();
+
+      const activatedVisit = await runUnifiedVisitLifecycle(
+        async (currentVisit) => {
+          if (photoSyncInProgressRef.current) {
+            throw new Error(
+              "Photo synchronization is still running.",
+            );
+          }
+
+          if (
+            currentVisit?.stopId === stopId &&
+            (currentVisit.status === "in_progress" ||
+              (currentVisit.status === "completed" &&
+                (currentVisit.summary.syncStatus !== "synced" ||
+                  hasUnsyncedMachinePhotos(currentVisit))))
+          ) {
+            return currentVisit;
+          }
+
+          const storedVisit =
+            await loadMultiMachineServiceVisitForStop(
+              userId,
+              stopId,
+            );
+
+          if (getAuthGeneration() !== generation) {
+            throw new Error(
+              "Authentication changed during visit switching.",
+            );
+          }
+
+          if (!storedVisit) {
+            return null;
+          }
+
+          const recoveredVisit =
+            recoverInterruptedPhotoUploads(storedVisit);
+
+          if (recoveredVisit !== storedVisit) {
+            await saveMultiMachineServiceVisit(recoveredVisit);
+          }
+
+          if (getAuthGeneration() !== generation) {
+            throw new Error(
+              "Authentication changed during visit switching.",
+            );
+          }
+
+          return recoveredVisit;
+        },
+      );
+
+      await refreshSavedVisits();
+
+      setErrorMessage(null);
+
+      return activatedVisit;
+    },
+    [
+      authStatus,
+      userId,
+      getAuthGeneration,
+      runUnifiedVisitLifecycle,
+      refreshSavedVisits,
+    ],
+  );
 
   const claimUnifiedBeforePhotoUpload = useCallback(
     (
@@ -908,6 +1033,8 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
   const value = useMemo<ServiceVisitContextValue>(
     () => ({
       unifiedVisit,
+      savedVisits,
+      activateVisitForStop,
       unifiedBeforePhotos,
       claimUnifiedBeforePhotoUpload,
       claimUnifiedAfterPhotoUpload,
@@ -938,6 +1065,8 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     }),
     [
       unifiedVisit,
+      savedVisits,
+      activateVisitForStop,
       unifiedBeforePhotos,
       claimUnifiedBeforePhotoUpload,
       claimUnifiedAfterPhotoUpload,
