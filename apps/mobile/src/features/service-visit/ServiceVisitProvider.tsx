@@ -978,12 +978,33 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       );
     }
 
+    if (arrivalSyncInProgressRef.current) {
+      throw new Error(
+        "Wait for arrival synchronization before clearing the visit.",
+      );
+    }
+
+    if (pendingVisitOperationsRef.current > 0) {
+      throw new Error(
+        "Wait for the current service operation to finish before clearing the visit.",
+      );
+    }
+
     const generation = getAuthGeneration();
 
     setRestoringVisit(true);
 
     try {
       await runUnifiedVisitLifecycle(async (currentVisit) => {
+        if (
+          photoSyncInProgressRef.current ||
+          arrivalSyncInProgressRef.current ||
+          pendingVisitOperationsRef.current > 0
+        ) {
+          throw new Error(
+            "Wait for active service operations to finish before clearing the visit.",
+          );
+        }
         if (!currentVisit) {
           return null;
         }
@@ -1177,6 +1198,18 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       );
     }
 
+    if (arrivalSyncInProgressRef.current) {
+      throw new Error(
+        "Wait for arrival synchronization before clearing the visit.",
+      );
+    }
+
+    if (pendingVisitOperationsRef.current > 0) {
+      throw new Error(
+        "Wait for the current service operation to finish before clearing the visit.",
+      );
+    }
+
     const generation = getAuthGeneration();
     const expectedVisitId = unifiedVisit?.id ?? null;
 
@@ -1185,6 +1218,16 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     }
 
     await runUnifiedVisitLifecycle(async (currentVisit) => {
+      if (
+        photoSyncInProgressRef.current ||
+        arrivalSyncInProgressRef.current ||
+        pendingVisitOperationsRef.current > 0
+      ) {
+        throw new Error(
+          "Wait for active service operations to finish before clearing the visit.",
+        );
+      }
+
       if (!currentVisit || currentVisit.id !== expectedVisitId) {
         throw new Error(
           "The active service visit changed. Local data was preserved.",
