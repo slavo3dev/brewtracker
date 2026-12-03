@@ -20,7 +20,6 @@ import { advanceActiveMachine } from "./state/multi-machine-visit.transitions";
 import {
   listMultiMachineServiceVisits,
   loadMultiMachineServiceVisitForStop,
-  loadMultiMachineServiceVisit, // Temporary until 07-B-2B
   saveMultiMachineServiceVisit,
   removeMultiMachineServiceVisit,
   recoverInterruptedPhotoUploads,
@@ -87,6 +86,7 @@ type ServiceVisitContextValue = {
   ) => Promise<MultiMachineServiceVisit>;
   removeUnifiedSignature: () => Promise<MultiMachineServiceVisit>;
   retryUnifiedPhotoSync: () => Promise<MachinePhotoSyncResult>;
+  runProtectedPhotoOperation: (operation: () => Promise<void>) => Promise<void>;
   advanceUnifiedVisit: () => Promise<MultiMachineServiceVisit>;
   completeUnifiedArrival: (
     input: CompleteArrivalInput,
@@ -130,9 +130,9 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
   const [unifiedVisit, setUnifiedVisit] =
     useState<MultiMachineServiceVisit | null>(null);
 
-  const [savedVisits, setSavedVisits] = useState<
-    MultiMachineServiceVisit[]
-  >([]);
+  const [savedVisits, setSavedVisits] = useState<MultiMachineServiceVisit[]>(
+    [],
+  );
 
   const restoreRequestRef = useRef(0);
 
@@ -141,6 +141,8 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
 
   const unifiedStartInProgressRef = useRef(false);
   const photoSyncInProgressRef = useRef(false);
+  const arrivalSyncInProgressRef = useRef(false);
+  const pendingVisitOperationsRef = useRef(0);
 
   const [restoringVisit, setRestoringVisit] = useState(true);
 
@@ -175,6 +177,25 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     getAuthGeneration,
   });
 
+  const runProtectedVisitOperation = useCallback(
+    async <T,>(operation: () => Promise<T>): Promise<T> => {
+      pendingVisitOperationsRef.current += 1;
+
+      try {
+        return await operation();
+      } finally {
+        pendingVisitOperationsRef.current -= 1;
+      }
+    },
+    [],
+  );
+
+  const runProtectedPhotoOperation = useCallback(
+    (operation: () => Promise<void>): Promise<void> =>
+      runProtectedVisitOperation(operation),
+    [runProtectedVisitOperation],
+  );
+
   const refreshSavedVisits = useCallback(async () => {
     if (authStatus !== "authenticated" || !userId) {
       setSavedVisits([]);
@@ -186,9 +207,7 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     const visits = await listMultiMachineServiceVisits(userId);
 
     if (getAuthGeneration() !== generation) {
-      throw new Error(
-        "Authentication changed while loading saved visits.",
-      );
+      throw new Error("Authentication changed while loading saved visits.");
     }
 
     setSavedVisits(visits);
@@ -196,24 +215,29 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     return visits;
   }, [authStatus, userId, getAuthGeneration]);
 
+  const findSavedVisitForStop = useCallback(
+    async (stopId: string): Promise<MultiMachineServiceVisit | null> => {
+      if (authStatus !== "authenticated" || !userId) {
+        throw new Error("You must be signed in.");
+      }
+
+      return loadMultiMachineServiceVisitForStop(userId, stopId);
+    },
+    [authStatus, userId],
+  );
+
   const activateVisitForStop = useCallback(
-    async (
-      stopId: string,
-    ): Promise<MultiMachineServiceVisit | null> => {
+    async (stopId: string): Promise<MultiMachineServiceVisit | null> => {
       if (authStatus !== "authenticated" || !userId) {
         throw new Error("You must be signed in.");
       }
 
       if (restoreInProgressRef.current) {
-        throw new Error(
-          "Wait for visit restoration to finish.",
-        );
+        throw new Error("Wait for visit restoration to finish.");
       }
 
       if (unifiedStartInProgressRef.current) {
-        throw new Error(
-          "Wait for the service visit to finish starting.",
-        );
+        throw new Error("Wait for the service visit to finish starting.");
       }
 
       if (photoSyncInProgressRef.current) {
@@ -222,13 +246,35 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
         );
       }
 
+      if (arrivalSyncInProgressRef.current) {
+        throw new Error(
+          "Wait for arrival synchronization before switching stops.",
+        );
+      }
+
+      if (pendingVisitOperationsRef.current > 0) {
+        throw new Error(
+          "Wait for the current service operation to finish before switching stops.",
+        );
+      }
+
       const generation = getAuthGeneration();
 
       const activatedVisit = await runUnifiedVisitLifecycle(
         async (currentVisit) => {
           if (photoSyncInProgressRef.current) {
+            throw new Error("Photo synchronization is still running.");
+          }
+
+          if (arrivalSyncInProgressRef.current) {
             throw new Error(
-              "Photo synchronization is still running.",
+              "Wait for arrival synchronization before switching stops.",
+            );
+          }
+
+          if (pendingVisitOperationsRef.current > 0) {
+            throw new Error(
+              "Wait for the current service operation to finish before switching stops.",
             );
           }
 
@@ -242,33 +288,27 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
             return currentVisit;
           }
 
-          const storedVisit =
-            await loadMultiMachineServiceVisitForStop(
-              userId,
-              stopId,
-            );
+          const storedVisit = await loadMultiMachineServiceVisitForStop(
+            userId,
+            stopId,
+          );
 
           if (getAuthGeneration() !== generation) {
-            throw new Error(
-              "Authentication changed during visit switching.",
-            );
+            throw new Error("Authentication changed during visit switching.");
           }
 
           if (!storedVisit) {
             return null;
           }
 
-          const recoveredVisit =
-            recoverInterruptedPhotoUploads(storedVisit);
+          const recoveredVisit = recoverInterruptedPhotoUploads(storedVisit);
 
           if (recoveredVisit !== storedVisit) {
             await saveMultiMachineServiceVisit(recoveredVisit);
           }
 
           if (getAuthGeneration() !== generation) {
-            throw new Error(
-              "Authentication changed during visit switching.",
-            );
+            throw new Error("Authentication changed during visit switching.");
           }
 
           return recoveredVisit;
@@ -322,141 +362,167 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
 
   const completeUnifiedArrival = useCallback(
     async (input: CompleteArrivalInput): Promise<MultiMachineServiceVisit> => {
-      const savedVisit = await commitUnifiedVisitMutation((visit) => {
-        if (visit.status !== "in_progress" || visit.currentStep !== "arrival") {
-          throw new Error("Arrival is not the current visit step.");
-        }
-
-        if (visit.arrivalVerification) {
-          throw new Error(
-            "Arrival is already verified. Retry synchronization instead.",
-          );
-        }
-
-        const expectedRadius = visit.target.geofenceRadiusMeters;
-
-        if (!Number.isFinite(expectedRadius) || expectedRadius <= 0) {
-          throw new Error("The client geofence radius is invalid.");
-        }
-
-        if (input.method === "geofence") {
-          if (!input.driverPosition || !input.targetPosition) {
-            throw new Error(
-              "A valid GPS position is required to confirm arrival.",
-            );
-          }
-
-          if (
-            input.distanceMeters == null ||
-            !Number.isFinite(input.distanceMeters) ||
-            input.distanceMeters < 0
-          ) {
-            throw new Error(
-              "The distance from the client could not be calculated.",
-            );
-          }
-
-          if (input.distanceMeters > expectedRadius) {
-            throw new Error("You are outside the client geofence.");
-          }
-        } else if (input.method !== "manual_override") {
-          throw new Error("Invalid arrival verification method.");
-        }
-
-        const overrideReason = input.overrideReason?.trim() ?? "";
-
-        if (input.method === "manual_override" && overrideReason.length < 10) {
-          throw new Error(
-            "Enter a clear override reason of at least 10 characters.",
-          );
-        }
-
-        const now = new Date().toISOString();
-
-        return {
-          ...visit,
-          arrivalVerification: {
-            method: input.method,
-            driverPosition: input.driverPosition,
-            targetPosition: input.targetPosition,
-            distanceMeters: input.distanceMeters,
-            geofenceRadiusMeters: expectedRadius,
-            overrideReason:
-              input.method === "manual_override" ? overrideReason : null,
-            verifiedAt: now,
-          },
-          arrivalSyncStatus: "pending_sync" as const,
-          updatedAt: now,
-        };
-      });
-
-      try {
-        await markServiceStopArrived(
-          savedVisit.stopId,
-          savedVisit.arrivalVerification!.verifiedAt,
-        );
-      } catch (error) {
-        console.warn("Unified arrival sync pending:", error);
-        return savedVisit;
+      if (arrivalSyncInProgressRef.current) {
+        throw new Error("Arrival synchronization is already running.");
       }
 
-      return commitUnifiedVisitMutation((visit) => {
-        if (
-          visit.id !== savedVisit.id ||
-          visit.currentStep !== "arrival" ||
-          visit.arrivalVerification?.verifiedAt !==
-            savedVisit.arrivalVerification?.verifiedAt
-        ) {
-          throw new Error("Arrival changed during synchronization.");
+      arrivalSyncInProgressRef.current = true;
+
+      try {
+        const savedVisit = await commitUnifiedVisitMutation((visit) => {
+          if (
+            visit.status !== "in_progress" ||
+            visit.currentStep !== "arrival"
+          ) {
+            throw new Error("Arrival is not the current visit step.");
+          }
+
+          if (visit.arrivalVerification) {
+            throw new Error(
+              "Arrival is already verified. Retry synchronization instead.",
+            );
+          }
+
+          const expectedRadius = visit.target.geofenceRadiusMeters;
+
+          if (!Number.isFinite(expectedRadius) || expectedRadius <= 0) {
+            throw new Error("The client geofence radius is invalid.");
+          }
+
+          if (input.method === "geofence") {
+            if (!input.driverPosition || !input.targetPosition) {
+              throw new Error(
+                "A valid GPS position is required to confirm arrival.",
+              );
+            }
+
+            if (
+              input.distanceMeters == null ||
+              !Number.isFinite(input.distanceMeters) ||
+              input.distanceMeters < 0
+            ) {
+              throw new Error(
+                "The distance from the client could not be calculated.",
+              );
+            }
+
+            if (input.distanceMeters > expectedRadius) {
+              throw new Error("You are outside the client geofence.");
+            }
+          } else if (input.method !== "manual_override") {
+            throw new Error("Invalid arrival verification method.");
+          }
+
+          const overrideReason = input.overrideReason?.trim() ?? "";
+
+          if (
+            input.method === "manual_override" &&
+            overrideReason.length < 10
+          ) {
+            throw new Error(
+              "Enter a clear override reason of at least 10 characters.",
+            );
+          }
+
+          const now = new Date().toISOString();
+
+          return {
+            ...visit,
+            arrivalVerification: {
+              method: input.method,
+              driverPosition: input.driverPosition,
+              targetPosition: input.targetPosition,
+              distanceMeters: input.distanceMeters,
+              geofenceRadiusMeters: expectedRadius,
+              overrideReason:
+                input.method === "manual_override" ? overrideReason : null,
+              verifiedAt: now,
+            },
+            arrivalSyncStatus: "pending_sync" as const,
+            updatedAt: now,
+          };
+        });
+
+        try {
+          await markServiceStopArrived(
+            savedVisit.stopId,
+            savedVisit.arrivalVerification!.verifiedAt,
+          );
+        } catch (error) {
+          console.warn("Unified arrival sync pending:", error);
+          return savedVisit;
         }
 
-        return advanceMultiMachineVisitStep({
-          ...visit,
-          arrivalSyncStatus: "synced",
+        return commitUnifiedVisitMutation((visit) => {
+          if (
+            visit.id !== savedVisit.id ||
+            visit.currentStep !== "arrival" ||
+            visit.arrivalVerification?.verifiedAt !==
+              savedVisit.arrivalVerification?.verifiedAt
+          ) {
+            throw new Error("Arrival changed during synchronization.");
+          }
+
+          return advanceMultiMachineVisitStep({
+            ...visit,
+            arrivalSyncStatus: "synced",
+          });
         });
-      });
+      } finally {
+        arrivalSyncInProgressRef.current = false;
+      }
     },
     [commitUnifiedVisitMutation],
   );
 
   const retryUnifiedArrivalSync =
     useCallback(async (): Promise<MultiMachineServiceVisit> => {
-      const savedVisit = await commitUnifiedVisitMutation((visit) => {
-        if (
-          visit.status !== "in_progress" ||
-          visit.currentStep !== "arrival" ||
-          !visit.arrivalVerification
-        ) {
-          throw new Error(
-            "There is no verified arrival awaiting synchronization.",
+      if (arrivalSyncInProgressRef.current) {
+        throw new Error("Arrival synchronization is already running.");
+      }
+
+      arrivalSyncInProgressRef.current = true;
+
+      try {
+        const savedVisit = await commitUnifiedVisitMutation((visit) => {
+          if (
+            visit.status !== "in_progress" ||
+            visit.currentStep !== "arrival" ||
+            !visit.arrivalVerification
+          ) {
+            throw new Error(
+              "There is no verified arrival awaiting synchronization.",
+            );
+          }
+
+          return visit;
+        });
+
+        if (savedVisit.arrivalSyncStatus !== "synced") {
+          await markServiceStopArrived(
+            savedVisit.stopId,
+            savedVisit.arrivalVerification!.verifiedAt,
           );
         }
 
-        return visit;
-      });
+        return commitUnifiedVisitMutation((visit) => {
+          if (
+            visit.id !== savedVisit.id ||
+            visit.currentStep !== "arrival" ||
+            visit.arrivalVerification?.verifiedAt !==
+              savedVisit.arrivalVerification?.verifiedAt
+          ) {
+            throw new Error("Arrival changed during synchronization.");
+          }
 
-      if (savedVisit.arrivalSyncStatus !== "synced") {
-        await markServiceStopArrived(
-          savedVisit.stopId,
-          savedVisit.arrivalVerification!.verifiedAt,
-        );
-      }
-
-      return commitUnifiedVisitMutation((visit) => {
-        if (
-          visit.id !== savedVisit.id ||
-          visit.currentStep !== "arrival" ||
-          visit.arrivalVerification?.verifiedAt !==
-            savedVisit.arrivalVerification?.verifiedAt
-        ) {
-          throw new Error("Arrival changed during synchronization.");
-        }
-
-        return advanceMultiMachineVisitStep({
-          ...visit,
-          arrivalSyncStatus: "synced",
+          return advanceMultiMachineVisitStep({
+            ...visit,
+            arrivalSyncStatus: "synced",
+          });
         });
-      });
+      } finally {
+        arrivalSyncInProgressRef.current = false;
+      }
     }, [commitUnifiedVisitMutation]);
 
   const completeUnifiedMachineScan = useCallback(
@@ -525,15 +591,83 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     clearError,
   });
 
+  const completeUnifiedInventoryAudit = useCallback(
+    (
+      input: Parameters<typeof unifiedInventoryAudit.completeInventoryAudit>[0],
+    ): Promise<MultiMachineServiceVisit> =>
+      runProtectedVisitOperation(() =>
+        unifiedInventoryAudit.completeInventoryAudit(input),
+      ),
+    [runProtectedVisitOperation, unifiedInventoryAudit.completeInventoryAudit],
+  );
+
+  const retryUnifiedInventoryAuditSync = useCallback(
+    (): Promise<MultiMachineServiceVisit> =>
+      runProtectedVisitOperation(() =>
+        unifiedInventoryAudit.retryInventoryAuditSync(),
+      ),
+    [runProtectedVisitOperation, unifiedInventoryAudit.retryInventoryAuditSync],
+  );
+
   const unifiedDrinkCount = useUnifiedDrinkCountStep({
     commitVisitMutation: commitUnifiedVisitMutation,
     clearError,
   });
 
+  const completeUnifiedDrinkCount = useCallback(
+    (
+      ...args: Parameters<typeof unifiedDrinkCount.completeDrinkCount>
+    ): ReturnType<typeof unifiedDrinkCount.completeDrinkCount> =>
+      runProtectedVisitOperation(() =>
+        unifiedDrinkCount.completeDrinkCount(...args),
+      ),
+    [runProtectedVisitOperation, unifiedDrinkCount.completeDrinkCount],
+  );
+
+  const correctUnifiedDrinkCount = useCallback(
+    (
+      ...args: Parameters<typeof unifiedDrinkCount.correctDrinkCount>
+    ): ReturnType<typeof unifiedDrinkCount.correctDrinkCount> =>
+      runProtectedVisitOperation(() =>
+        unifiedDrinkCount.correctDrinkCount(...args),
+      ),
+    [runProtectedVisitOperation, unifiedDrinkCount.correctDrinkCount],
+  );
+
+  const retryUnifiedDrinkCountSync = useCallback(
+    (
+      ...args: Parameters<typeof unifiedDrinkCount.retryDrinkCountSync>
+    ): ReturnType<typeof unifiedDrinkCount.retryDrinkCountSync> =>
+      runProtectedVisitOperation(() =>
+        unifiedDrinkCount.retryDrinkCountSync(...args),
+      ),
+    [runProtectedVisitOperation, unifiedDrinkCount.retryDrinkCountSync],
+  );
+
   const unifiedMachineRefill = useUnifiedMachineRefillStep({
     commitVisitMutation: commitUnifiedVisitMutation,
     clearError,
   });
+
+  const completeUnifiedMachineRefill = useCallback(
+    (
+      ...args: Parameters<typeof unifiedMachineRefill.completeMachineRefill>
+    ): ReturnType<typeof unifiedMachineRefill.completeMachineRefill> =>
+      runProtectedVisitOperation(() =>
+        unifiedMachineRefill.completeMachineRefill(...args),
+      ),
+    [runProtectedVisitOperation, unifiedMachineRefill.completeMachineRefill],
+  );
+
+  const retryUnifiedMachineRefillSync = useCallback(
+    (
+      ...args: Parameters<typeof unifiedMachineRefill.retryMachineRefillSync>
+    ): ReturnType<typeof unifiedMachineRefill.retryMachineRefillSync> =>
+      runProtectedVisitOperation(() =>
+        unifiedMachineRefill.retryMachineRefillSync(...args),
+      ),
+    [runProtectedVisitOperation, unifiedMachineRefill.retryMachineRefillSync],
+  );
 
   const unifiedAfterService = useUnifiedAfterServiceStep({
     commitVisitMutation: commitUnifiedVisitMutation,
@@ -545,10 +679,40 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     clearError,
   });
 
+  const completeUnifiedRestockDrop = useCallback(
+    (
+      ...args: Parameters<typeof unifiedRestock.completeRestockDrop>
+    ): ReturnType<typeof unifiedRestock.completeRestockDrop> =>
+      runProtectedVisitOperation(() =>
+        unifiedRestock.completeRestockDrop(...args),
+      ),
+    [runProtectedVisitOperation, unifiedRestock.completeRestockDrop],
+  );
+
+  const retryUnifiedRestockSync = useCallback(
+    (
+      ...args: Parameters<typeof unifiedRestock.retryRestockSync>
+    ): ReturnType<typeof unifiedRestock.retryRestockSync> =>
+      runProtectedVisitOperation(() =>
+        unifiedRestock.retryRestockSync(...args),
+      ),
+    [runProtectedVisitOperation, unifiedRestock.retryRestockSync],
+  );
+
   const unifiedReserveAfter = useUnifiedReserveAfterStep({
     commitVisitMutation: commitUnifiedVisitMutation,
     clearError,
   });
+
+  const syncUnifiedReserveAfter = useCallback(
+    (
+      ...args: Parameters<typeof unifiedReserveAfter.syncReserveAfter>
+    ): ReturnType<typeof unifiedReserveAfter.syncReserveAfter> =>
+      runProtectedVisitOperation(() =>
+        unifiedReserveAfter.syncReserveAfter(...args),
+      ),
+    [runProtectedVisitOperation, unifiedReserveAfter.syncReserveAfter],
+  );
 
   const retryUnifiedPhotoSync =
     useCallback(async (): Promise<MachinePhotoSyncResult> => {
@@ -592,20 +756,53 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       unifiedAfterService.updateAfterPhotoUpload,
     ]);
 
-  const { completeUnifiedSummary, retryUnifiedSummarySync } =
-    useUnifiedSummaryStep({
-      commitVisitMutation: commitUnifiedVisitMutation,
-      setErrorMessage,
-    });
+  const {
+    completeUnifiedSummary: completeUnifiedSummaryInternal,
+    retryUnifiedSummarySync: retryUnifiedSummarySyncInternal,
+  } = useUnifiedSummaryStep({
+    commitVisitMutation: commitUnifiedVisitMutation,
+    setErrorMessage,
+  });
+
+  const completeUnifiedSummary = useCallback(
+    (): Promise<MultiMachineServiceVisit> =>
+      runProtectedVisitOperation(completeUnifiedSummaryInternal),
+    [runProtectedVisitOperation, completeUnifiedSummaryInternal],
+  );
+
+  const retryUnifiedSummarySync = useCallback(
+    (): Promise<MultiMachineServiceVisit> =>
+      runProtectedVisitOperation(retryUnifiedSummarySyncInternal),
+    [runProtectedVisitOperation, retryUnifiedSummarySyncInternal],
+  );
 
   const {
-    saveSignature: saveUnifiedSignature,
-    updateSignatureUpload: updateUnifiedSignatureUpload,
-    removeSignature: removeUnifiedSignature,
+    saveSignature: saveUnifiedSignatureInternal,
+    updateSignatureUpload: updateUnifiedSignatureUploadInternal,
+    removeSignature: removeUnifiedSignatureInternal,
   } = useClientConfirmation({
     commitVisitMutation: commitUnifiedVisitMutation,
     setErrorMessage,
   });
+
+  const saveUnifiedSignature = useCallback(
+    (input: Parameters<typeof saveUnifiedSignatureInternal>[0]) =>
+      runProtectedVisitOperation(() => saveUnifiedSignatureInternal(input)),
+    [runProtectedVisitOperation, saveUnifiedSignatureInternal],
+  );
+
+  const updateUnifiedSignatureUpload = useCallback(
+    (...args: Parameters<typeof updateUnifiedSignatureUploadInternal>) =>
+      runProtectedVisitOperation(() =>
+        updateUnifiedSignatureUploadInternal(...args),
+      ),
+    [runProtectedVisitOperation, updateUnifiedSignatureUploadInternal],
+  );
+
+  const removeUnifiedSignature = useCallback(
+    () => runProtectedVisitOperation(removeUnifiedSignatureInternal),
+    [runProtectedVisitOperation, removeUnifiedSignatureInternal],
+  );
 
   /*
    * Restore an unfinished service visit for
@@ -676,7 +873,18 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
           return currentVisit;
         }
 
-        const loadedUnifiedVisit = await loadMultiMachineServiceVisit(userId);
+        const visits = await listMultiMachineServiceVisits(userId);
+
+        const protectedVisits = visits.filter(
+          (visit) =>
+            visit.status === "in_progress" ||
+            (visit.status === "completed" &&
+              (visit.summary.syncStatus !== "synced" ||
+                hasUnsyncedMachinePhotos(visit))),
+        );
+
+        const loadedUnifiedVisit =
+          protectedVisits.length === 1 ? protectedVisits[0] : null;
 
         if (__DEV__ && loadedUnifiedVisit) {
           console.log("[Unified Restore Diagnostic]", {
@@ -715,6 +923,8 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
         return recoveredVisit;
       });
 
+      await refreshSavedVisits();
+
       if (!isCurrentRequest()) return;
     } catch (error) {
       if (!isCurrentRequest()) return;
@@ -741,6 +951,7 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     getAuthGeneration,
     runUnifiedVisitLifecycle,
     readCurrentUnifiedVisit,
+    refreshSavedVisits,
   ]);
 
   useEffect(() => {
@@ -752,28 +963,41 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
   }, [restoreVisit]);
 
   const clearLocalVisit = useCallback(async (): Promise<void> => {
-    if (!userId) {
+    if (authStatus !== "authenticated" || !userId) {
       setUnifiedVisit(null);
+      setSavedVisits([]);
       setErrorMessage(null);
       setRestoreErrorMessage(null);
       setRestoringVisit(false);
       return;
     }
 
+    if (photoSyncInProgressRef.current) {
+      throw new Error(
+        "Wait for photo synchronization before clearing the visit.",
+      );
+    }
+
+    const generation = getAuthGeneration();
+
     setRestoringVisit(true);
 
     try {
       await runUnifiedVisitLifecycle(async (currentVisit) => {
-        const storedVisit = await loadMultiMachineServiceVisit(userId);
-
-        const visitId = storedVisit?.id ?? currentVisit?.id;
-
-        if (visitId) {
-          await removeMultiMachineServiceVisit(userId, visitId);
+        if (!currentVisit) {
+          return null;
         }
+
+        if (getAuthGeneration() !== generation) {
+          throw new Error("Authentication session changed.");
+        }
+
+        await removeMultiMachineServiceVisit(userId, currentVisit.id);
 
         return null;
       });
+
+      await refreshSavedVisits();
 
       setErrorMessage(null);
       setRestoreErrorMessage(null);
@@ -781,13 +1005,20 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       setRestoreErrorMessage(
         error instanceof Error
           ? error.message
-          : "Unable to discard the saved unified service visit.",
+          : "Unable to discard the selected service visit.",
       );
+
       throw error;
     } finally {
       setRestoringVisit(false);
     }
-  }, [userId, runUnifiedVisitLifecycle]);
+  }, [
+    authStatus,
+    userId,
+    getAuthGeneration,
+    runUnifiedVisitLifecycle,
+    refreshSavedVisits,
+  ]);
 
   /*
    * Start a new visit.
@@ -796,134 +1027,130 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     async (
       input: StartUnifiedServiceVisitInput,
     ): Promise<MultiMachineServiceVisit> => {
-      if (restoreInProgressRef.current) {
-        throw new Error(
-          "Wait for the saved service visit to finish restoring.",
-        );
+      if (restoreInProgressRef.current || restoringVisit) {
+        throw new Error("Wait for saved service visits to finish restoring.");
+      }
+
+      if (restoreErrorMessage) {
+        throw new Error("Resolve the service visit restoration error first.");
       }
 
       if (unifiedStartInProgressRef.current) {
         throw new Error("A service visit is already being started.");
       }
 
+      if (photoSyncInProgressRef.current) {
+        throw new Error(
+          "Wait for photo synchronization before switching stops.",
+        );
+      }
+
+      if (authStatus !== "authenticated" || !userId) {
+        throw new Error("You must be signed in.");
+      }
+
+      if (arrivalSyncInProgressRef.current) {
+        throw new Error(
+          "Wait for arrival synchronization before switching stops.",
+        );
+      }
+
+      if (pendingVisitOperationsRef.current > 0) {
+        throw new Error(
+          "Wait for the current service operation to finish before switching stops.",
+        );
+      }
+
       unifiedStartInProgressRef.current = true;
 
+      const generation = getAuthGeneration();
+
       try {
-        if (authStatus !== "authenticated" || !userId) {
-          throw new Error("You must be signed in to start a service visit.");
-        }
-
-        if (restoringVisit || restoreErrorMessage) {
-          throw new Error(
-            "Restore the saved service visit before starting another service.",
-          );
-        }
-
-        if (unifiedVisit?.status === "in_progress") {
-          if (unifiedVisit.stopId === input.stopId) {
-            return unifiedVisit;
+        const visit = await runUnifiedVisitLifecycle(async (currentVisit) => {
+          if (getAuthGeneration() !== generation) {
+            throw new Error("Authentication session changed.");
           }
 
-          throw new Error(
-            "Complete or cancel the active service visit before starting another stop.",
+          if (photoSyncInProgressRef.current) {
+            throw new Error("Photo synchronization is still running.");
+          }
+
+          if (arrivalSyncInProgressRef.current) {
+            throw new Error(
+              "Wait for arrival synchronization before switching stops.",
+            );
+          }
+
+          if (pendingVisitOperationsRef.current > 0) {
+            throw new Error(
+              "Wait for the current service operation to finish before switching stops.",
+            );
+          }
+
+          if (
+            currentVisit?.stopId === input.stopId &&
+            (currentVisit.status === "in_progress" ||
+              (currentVisit.status === "completed" &&
+                (currentVisit.summary.syncStatus !== "synced" ||
+                  hasUnsyncedMachinePhotos(currentVisit))))
+          ) {
+            return currentVisit;
+          }
+
+          const existingVisit = await loadMultiMachineServiceVisitForStop(
+            userId,
+            input.stopId,
           );
-        }
 
-        if (
-          unifiedVisit?.status === "completed" &&
-          (unifiedVisit.summary.syncStatus !== "synced" ||
-            hasUnsyncedMachinePhotos(unifiedVisit))
-        ) {
-          throw new Error(
-            "Sync the completed service visit and all machine photos before starting another service.",
-          );
-        }
+          if (getAuthGeneration() !== generation) {
+            throw new Error("Authentication session changed.");
+          }
 
-        const generation = getAuthGeneration();
+          if (
+            existingVisit &&
+            (existingVisit.status === "in_progress" ||
+              (existingVisit.status === "completed" &&
+                (existingVisit.summary.syncStatus !== "synced" ||
+                  hasUnsyncedMachinePhotos(existingVisit))))
+          ) {
+            const recovered = recoverInterruptedPhotoUploads(existingVisit);
 
-        const savedVisitBeforeStart =
-          await loadMultiMachineServiceVisit(userId);
-
-        if (
-          savedVisitBeforeStart?.status === "in_progress" ||
-          (savedVisitBeforeStart?.status === "completed" &&
-            (savedVisitBeforeStart.summary.syncStatus !== "synced" ||
-              hasUnsyncedMachinePhotos(savedVisitBeforeStart)))
-        ) {
-          throw new Error(
-            "An unfinished service visit is saved on this device. Restore or synchronize it before starting another.",
-          );
-        }
-
-        await assertStopCanStartService(input.stopId);
-
-        if (getAuthGeneration() !== generation) {
-          throw new Error("The authentication session changed.");
-        }
-
-        const createdVisit = await runUnifiedVisitLifecycle(
-          async (currentVisit) => {
-            if (currentVisit) {
-              if (
-                currentVisit.status === "in_progress" &&
-                currentVisit.stopId === input.stopId
-              ) {
-                return currentVisit;
-              }
-
-              if (
-                currentVisit.status === "in_progress" ||
-                (currentVisit.status === "completed" &&
-                  (currentVisit.summary.syncStatus !== "synced" ||
-                    hasUnsyncedMachinePhotos(currentVisit)))
-              ) {
-                throw new Error(
-                  "Resolve the existing unified service visit before starting another.",
-                );
-              }
+            if (recovered !== existingVisit) {
+              await saveMultiMachineServiceVisit(recovered);
             }
 
-            const savedVisit = await loadMultiMachineServiceVisit(userId);
+            return recovered;
+          }
 
-            if (getAuthGeneration() !== generation) {
-              throw new Error("The authentication session changed.");
-            }
+          // Only validate eligibility when creating a new visit.
+          await assertStopCanStartService(input.stopId);
 
-            if (
-              savedVisit?.status === "in_progress" ||
-              (savedVisit?.status === "completed" &&
-                (savedVisit.summary.syncStatus !== "synced" ||
-                  hasUnsyncedMachinePhotos(savedVisit)))
-            ) {
-              throw new Error(
-                "A saved service visit requires attention. Restore or sync it before starting another.",
-              );
-            }
+          if (getAuthGeneration() !== generation) {
+            throw new Error("Authentication session changed.");
+          }
 
-            const visit = createMultiMachineVisit({
-              ...input,
-              userId,
-            });
+          const createdVisit = createMultiMachineVisit({
+            ...input,
+            userId,
+          });
 
-            await saveMultiMachineServiceVisit(visit);
+          await saveMultiMachineServiceVisit(createdVisit);
 
-            if (getAuthGeneration() !== generation) {
-              throw new Error(
-                "The authentication session changed while saving the visit.",
-              );
-            }
+          if (getAuthGeneration() !== generation) {
+            throw new Error("Authentication changed while saving the visit.");
+          }
 
-            return visit;
-          },
-        );
+          return createdVisit;
+        });
 
-        if (!createdVisit) {
-          throw new Error("Unable to start the unified service visit.");
+        if (!visit) {
+          throw new Error("Unable to activate the service visit.");
         }
 
+        await refreshSavedVisits();
         setErrorMessage(null);
 
-        return createdVisit;
+        return visit;
       } finally {
         unifiedStartInProgressRef.current = false;
       }
@@ -933,9 +1160,9 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       userId,
       restoringVisit,
       restoreErrorMessage,
-      unifiedVisit,
       getAuthGeneration,
       runUnifiedVisitLifecycle,
+      refreshSavedVisits,
     ],
   );
 
@@ -944,77 +1171,58 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       throw new Error("You must be signed in to clear a service visit.");
     }
 
-    const expectedUserId = userId;
-    const expectedGeneration = getAuthGeneration();
+    if (photoSyncInProgressRef.current) {
+      throw new Error(
+        "Wait for photo synchronization before clearing the visit.",
+      );
+    }
+
+    const generation = getAuthGeneration();
     const expectedVisitId = unifiedVisit?.id ?? null;
 
-    await runUnifiedVisitLifecycle(async () => {
-      const storedVisit = await loadMultiMachineServiceVisit(expectedUserId);
+    if (!expectedVisitId) {
+      throw new Error("There is no active service visit to clear.");
+    }
 
-      if (!storedVisit) {
-        return null;
-      }
-
-      if (!expectedVisitId || storedVisit.id !== expectedVisitId) {
+    await runUnifiedVisitLifecycle(async (currentVisit) => {
+      if (!currentVisit || currentVisit.id !== expectedVisitId) {
         throw new Error(
-          "The saved unified visit changed. Local data was preserved.",
+          "The active service visit changed. Local data was preserved.",
         );
       }
 
-      if (storedVisit.userId !== expectedUserId) {
-        throw new Error("The saved visit belongs to another user.");
+      if (getAuthGeneration() !== generation) {
+        throw new Error("Authentication changed. Local data was preserved.");
       }
 
-      if (storedVisit.status === "in_progress") {
+      if (currentVisit.status === "in_progress") {
         throw new Error("An in-progress visit cannot be removed.");
       }
 
       if (
-        storedVisit.status === "completed" &&
-        storedVisit.summary.syncStatus !== "synced"
+        currentVisit.status === "completed" &&
+        (currentVisit.summary.syncStatus !== "synced" ||
+          hasUnsyncedMachinePhotos(currentVisit))
       ) {
         throw new Error(
-          "The completed service visit must sync successfully before it can be removed.",
+          "Synchronize the completed visit and its photos before clearing.",
         );
       }
 
-      if (
-        storedVisit.status === "completed" &&
-        hasUnsyncedMachinePhotos(storedVisit)
-      ) {
-        throw new Error(
-          "Some machine photos have not uploaded yet. Retry photo synchronization before finishing.",
-        );
-      }
-
-      if (
-        storedVisit.status !== "completed" &&
-        storedVisit.status !== "cancelled"
-      ) {
-        throw new Error(
-          "This unified visit cannot be removed in its current state.",
-        );
-      }
-
-      // Recheck authentication immediately before deleting local data.
-      if (getAuthGeneration() !== expectedGeneration) {
-        throw new Error(
-          "Authentication changed. The saved visit was preserved.",
-        );
-      }
-
-      await removeMultiMachineServiceVisit(expectedUserId, expectedVisitId);
+      await removeMultiMachineServiceVisit(userId, expectedVisitId);
 
       return null;
     });
 
+    await refreshSavedVisits();
     setErrorMessage(null);
   }, [
     authStatus,
+    userId,
+    unifiedVisit,
     getAuthGeneration,
     runUnifiedVisitLifecycle,
-    unifiedVisit,
-    userId,
+    refreshSavedVisits,
   ]);
 
   const isVisitForStop = useCallback(
@@ -1038,18 +1246,35 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       unifiedBeforePhotos,
       claimUnifiedBeforePhotoUpload,
       claimUnifiedAfterPhotoUpload,
-      unifiedInventoryAudit,
-      unifiedDrinkCount,
-      unifiedMachineRefill,
+      unifiedInventoryAudit: {
+        completeInventoryAudit: completeUnifiedInventoryAudit,
+        retryInventoryAuditSync: retryUnifiedInventoryAuditSync,
+      },
+      unifiedDrinkCount: {
+        completeDrinkCount: completeUnifiedDrinkCount,
+        correctDrinkCount: correctUnifiedDrinkCount,
+        retryDrinkCountSync: retryUnifiedDrinkCountSync,
+      },
+      unifiedMachineRefill: {
+        completeMachineRefill: completeUnifiedMachineRefill,
+        retryMachineRefillSync: retryUnifiedMachineRefillSync,
+      },
       unifiedAfterService,
-      unifiedRestock,
-      unifiedReserveAfter,
+      unifiedRestock: {
+        completeRestockDrop: completeUnifiedRestockDrop,
+        retryRestockSync: retryUnifiedRestockSync,
+      },
+      unifiedReserveAfter: {
+        syncReserveAfter: syncUnifiedReserveAfter,
+        retryReserveAfterSync: syncUnifiedReserveAfter,
+      },
       completeUnifiedSummary,
       retryUnifiedSummarySync,
       saveUnifiedSignature,
       updateUnifiedSignatureUpload,
       removeUnifiedSignature,
       retryUnifiedPhotoSync,
+      runProtectedPhotoOperation,
       advanceUnifiedVisit,
       completeUnifiedArrival,
       retryUnifiedArrivalSync,
@@ -1070,18 +1295,24 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       unifiedBeforePhotos,
       claimUnifiedBeforePhotoUpload,
       claimUnifiedAfterPhotoUpload,
-      unifiedInventoryAudit,
-      unifiedDrinkCount,
-      unifiedMachineRefill,
+      completeUnifiedInventoryAudit,
+      retryUnifiedInventoryAuditSync,
+      completeUnifiedDrinkCount,
+      correctUnifiedDrinkCount,
+      retryUnifiedDrinkCountSync,
+      completeUnifiedMachineRefill,
+      retryUnifiedMachineRefillSync,
       unifiedAfterService,
-      unifiedRestock,
-      unifiedReserveAfter,
+      completeUnifiedRestockDrop,
+      retryUnifiedRestockSync,
+      syncUnifiedReserveAfter,
       completeUnifiedSummary,
       retryUnifiedSummarySync,
       saveUnifiedSignature,
       updateUnifiedSignatureUpload,
       removeUnifiedSignature,
       retryUnifiedPhotoSync,
+      runProtectedPhotoOperation,
       advanceUnifiedVisit,
       completeUnifiedArrival,
       retryUnifiedArrivalSync,

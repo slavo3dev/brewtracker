@@ -20,6 +20,7 @@ import { openExternalNavigation } from "../features/maps/navigation.service";
 import { useCurrentLocation } from "../features/maps/useCurrentLocation";
 import type { TodayRouteStop } from "../features/routes/route.types";
 import { useServiceVisit } from "../features/service-visit/ServiceVisitProvider";
+import { hasUnsyncedMachinePhotos } from "../features/service-visit/state/multi-machine-photo-sync";
 
 type Props = {
   routeId: string;
@@ -71,35 +72,41 @@ export default function StopDetailsScreen({
     retry: retryLocation,
   } = useCurrentLocation();
 
-  const { unifiedVisit, startUnifiedVisit, isVisitForStop } = useServiceVisit();
+  const { unifiedVisit, savedVisits, startUnifiedVisit, activateVisitForStop } =
+    useServiceVisit();
 
   const [startingService, setStartingService] = useState(false);
-
   const [serviceError, setServiceError] = useState<string | null>(null);
 
-  const hasVisitForThisStop = isVisitForStop(stop.id);
+  const savedVisitForThisStop = savedVisits.find(
+    (visit) =>
+      visit.stopId === stop.id &&
+      (visit.status === "in_progress" ||
+        (visit.status === "completed" &&
+          (visit.summary.syncStatus !== "synced" ||
+            hasUnsyncedMachinePhotos(visit)))),
+  );
 
-  const hasUnsyncedCompletedVisit =
-    unifiedVisit?.status === "completed" &&
-    unifiedVisit.summary.syncStatus !== "synced";
-
-  const hasDifferentActiveVisit =
-    unifiedVisit !== null &&
-    unifiedVisit.stopId !== stop.id &&
+  const activeVisitForThisStop =
+    unifiedVisit?.stopId === stop.id &&
     (unifiedVisit.status === "in_progress" ||
       (unifiedVisit.status === "completed" &&
-        unifiedVisit.summary.syncStatus !== "synced"));
+        (unifiedVisit.summary.syncStatus !== "synced" ||
+          hasUnsyncedMachinePhotos(unifiedVisit))))
+      ? unifiedVisit
+      : null;
+
+  const hasVisitForThisStop =
+    Boolean(savedVisitForThisStop) || Boolean(activeVisitForThisStop);
 
   const isCompletedStop = stop.status === "completed";
   const isSkippedStop = stop.status === "skipped";
 
   const canRetrySyncForThisStop =
-    unifiedVisit?.stopId === stop.id &&
-    unifiedVisit.status === "completed" &&
-    unifiedVisit.summary.syncStatus !== "synced";
+    (savedVisitForThisStop ?? activeVisitForThisStop)?.status === "completed";
 
   const cannotStartService =
-    !canRetrySyncForThisStop && (isCompletedStop || isSkippedStop);
+    !hasVisitForThisStop && (isCompletedStop || isSkippedStop);
 
   const [openingNavigation, setOpeningNavigation] = useState(false);
   const [navigationError, setNavigationError] = useState<string | null>(null);
@@ -155,56 +162,53 @@ export default function StopDetailsScreen({
       return;
     }
 
-    if (canRetrySyncForThisStop) {
-      onServiceStarted();
-      return;
-    }
-
-    if (isCompletedStop) {
-      setServiceError("This service stop has already been completed.");
-      return;
-    }
-
-    if (isSkippedStop) {
-      setServiceError("This service stop has been skipped.");
-      return;
-    }
-
-    if (hasVisitForThisStop) {
-      onServiceStarted();
-      return;
-    }
-
-    if (stop.machines.length === 0) {
-      setServiceError("No machines are assigned to this service stop.");
-      return;
-    }
-
-    const machineWithoutQr = stop.machines.find(
-      (assignment) => !assignment.machine.qrCode?.trim(),
-    );
-
-    if (machineWithoutQr) {
-      setServiceError(
-        "An assigned machine does not have a QR code. Ask a manager to update the machine record.",
-      );
-      return;
-    }
-
-    const unifiedMachines = stop.machines.map((assignment) => ({
-      machineId: assignment.machineId,
-      sequenceNumber: assignment.sequenceNumber,
-      drinkCountRequired: assignment.drinkCountRequired,
-      machineTarget: {
-        ...assignment.machine,
-        qrCode: assignment.machine.qrCode?.trim() ?? "",
-      },
-    }));
-
     setStartingService(true);
     setServiceError(null);
 
     try {
+      if (hasVisitForThisStop) {
+        const activatedVisit = await activateVisitForStop(stop.id);
+
+        if (!activatedVisit) {
+          throw new Error("The saved service visit could not be found.");
+        }
+
+        onServiceStarted();
+        return;
+      }
+
+      if (isCompletedStop) {
+        throw new Error("This service stop has already been completed.");
+      }
+
+      if (isSkippedStop) {
+        throw new Error("This service stop has been skipped.");
+      }
+
+      if (stop.machines.length === 0) {
+        throw new Error("No machines are assigned to this service stop.");
+      }
+
+      const machineWithoutQr = stop.machines.find(
+        (assignment) => !assignment.machine.qrCode?.trim(),
+      );
+
+      if (machineWithoutQr) {
+        throw new Error(
+          "An assigned machine does not have a QR code. Ask a manager to update the machine record.",
+        );
+      }
+
+      const unifiedMachines = stop.machines.map((assignment) => ({
+        machineId: assignment.machineId,
+        sequenceNumber: assignment.sequenceNumber,
+        drinkCountRequired: assignment.drinkCountRequired,
+        machineTarget: {
+          ...assignment.machine,
+          qrCode: assignment.machine.qrCode?.trim() ?? "",
+        },
+      }));
+
       await startUnifiedVisit({
         routeId,
         stopId: stop.id,
@@ -223,7 +227,7 @@ export default function StopDetailsScreen({
       setServiceError(
         error instanceof Error
           ? error.message
-          : "Unable to start the service visit.",
+          : "Unable to open the service visit.",
       );
     } finally {
       setStartingService(false);
@@ -392,16 +396,6 @@ export default function StopDetailsScreen({
         <View style={styles.serviceCard}>
           <Text style={styles.serviceTitle}>Service workflow</Text>
 
-          {hasDifferentActiveVisit ? (
-            <View style={styles.activeVisitWarning}>
-              <Text style={styles.activeVisitWarningText}>
-                {hasUnsyncedCompletedVisit
-                  ? "A completed service visit still needs to sync. Open that visit and tap Retry Sync before starting this stop."
-                  : "Another service visit is currently in progress. Complete or cancel it before starting this stop."}
-              </Text>
-            </View>
-          ) : null}
-
           {serviceError ? (
             <View style={styles.serviceErrorCard}>
               <Text style={styles.serviceErrorText}>{serviceError}</Text>
@@ -411,19 +405,13 @@ export default function StopDetailsScreen({
           <Pressable
             style={({ pressed }) => [
               styles.serviceButton,
-              (cannotStartService ||
-                hasDifferentActiveVisit ||
-                startingService) &&
-                styles.buttonDisabled,
+              (cannotStartService || startingService) && styles.buttonDisabled,
               pressed &&
                 !cannotStartService &&
-                !hasDifferentActiveVisit &&
                 !startingService &&
                 styles.buttonPressed,
             ]}
-            disabled={
-              cannotStartService || hasDifferentActiveVisit || startingService
-            }
+            disabled={cannotStartService || startingService}
             onPress={() => {
               void handleStartService();
             }}
@@ -432,15 +420,15 @@ export default function StopDetailsScreen({
               <ActivityIndicator color="#ffffff" />
             ) : (
               <Text style={styles.serviceButtonText}>
-                {canRetrySyncForThisStop
-                  ? "Retry Sync"
+                {hasVisitForThisStop
+                  ? canRetrySyncForThisStop
+                    ? "Retry Sync"
+                    : "Resume Service"
                   : isCompletedStop
                     ? "Service Completed"
                     : isSkippedStop
                       ? "Stop Skipped"
-                      : hasVisitForThisStop
-                        ? "Resume Service"
-                        : "Start Service"}
+                      : "Start Service"}
               </Text>
             )}
           </Pressable>
