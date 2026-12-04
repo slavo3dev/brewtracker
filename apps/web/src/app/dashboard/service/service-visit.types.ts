@@ -27,6 +27,7 @@ export type MachineServicePhoto = {
   stage: "before" | "after";
   storagePath: string;
   capturedAt: string;
+  signedUrl: string | null;
 };
 
 export type ServiceVisitListItem = {

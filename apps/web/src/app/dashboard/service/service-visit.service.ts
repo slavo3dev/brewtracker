@@ -69,6 +69,35 @@ const SERVICE_OUTCOMES = new Set<string>([
   "not_needed",
   "unable_to_refill",
 ]);
+const SERVICE_VISIT_PHOTOS_BUCKET = "service-visit-photos";
+const PHOTO_URL_EXPIRY_SECONDS = 60 * 10;
+
+async function createServicePhotoSignedUrls(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  storagePaths: string[],
+): Promise<Map<string, string | null>> {
+  const uniquePaths = unique(storagePaths);
+
+  if (uniquePaths.length === 0) {
+    return new Map();
+  }
+
+  const { data, error } = await supabase.storage
+    .from(SERVICE_VISIT_PHOTOS_BUCKET)
+    .createSignedUrls(uniquePaths, PHOTO_URL_EXPIRY_SECONDS);
+
+  if (error) {
+    console.warn("Unable to create service photo signed URLs:", {
+      error: error.message,
+    });
+
+    return new Map();
+  }
+
+  return new Map(
+    data.map((result) => [result.path ?? "", result.signedUrl ?? null]),
+  );
+}
 
 function isServiceOutcome(value: string): value is MachineServiceOutcome {
   return SERVICE_OUTCOMES.has(value);
@@ -305,6 +334,15 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
     photos.sort((a, b) => a.captured_at.localeCompare(b.captured_at));
   }
 
+  const photoStoragePaths = [...photosByStopAndMachine.values()].flatMap(
+    (photos) => photos.map((photo) => photo.storage_path),
+  );
+
+  const signedPhotoUrls = await createServicePhotoSignedUrls(
+    supabase,
+    photoStoragePaths,
+  );
+
   /*
    * We need the route driver to display who performed
    * the service visit.
@@ -448,6 +486,7 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
               stage: photo.stage,
               storagePath: photo.storage_path,
               capturedAt: photo.captured_at,
+              signedUrl: signedPhotoUrls.get(photo.storage_path) ?? null,
             })),
         };
       }),
