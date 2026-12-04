@@ -1,0 +1,54 @@
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:26:create type public.inventory_location_type as enum (
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:38:create type public.inventory_movement_type as enum (
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:64:  location_type public.inventory_location_type not null,
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:144:create unique index inventory_locations_machine_unique
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:169:  movement_type public.inventory_movement_type not null,
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:929:create or replace function public.get_inventory_location_id(
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:930:  p_location_type public.inventory_location_type,
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1009:create or replace function public.validate_inventory_movement_path()
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1016:  source_type public.inventory_location_type;
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1017:  destination_type public.inventory_location_type;
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1142:create trigger validate_inventory_movement_path
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1145:execute function public.validate_inventory_movement_path();
+supabase/migrations/20260902083720_flow_17_client_delivery.sql:240:    public.get_inventory_location_id(
+supabase/migrations/20260902083720_flow_17_client_delivery.sql:246:    public.get_inventory_location_id(
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:31:create or replace function public.validate_inventory_movement_path()
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:38:  source_type public.inventory_location_type;
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:39:  destination_type public.inventory_location_type;
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:484:    public.get_inventory_location_id(
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:491:    public.get_inventory_location_id(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:332:    public.get_inventory_location_id(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:339:    public.get_inventory_location_id(
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:23:  p_movement_type public.inventory_movement_type,
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:308:    public.get_inventory_location_id(
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:315:    public.get_inventory_location_id(
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:425:  public.inventory_movement_type,
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:438:  public.inventory_movement_type,
+supabase/migrations/20260911064528_inv_12_warehouse_driver_transfers.sql:450:  public.inventory_movement_type,
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:10:  p_movement_type public.inventory_movement_type,
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:295:    public.get_inventory_location_id(
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:302:    public.get_inventory_location_id(
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:412:  public.inventory_movement_type,
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:425:  public.inventory_movement_type,
+supabase/migrations/20260911173212_fix_inv_12_product_active_column.sql:437:  public.inventory_movement_type,
+supabase/migrations/20260914181051_inv_12_multi_product_warehouse_transfer.sql:14:  p_movement_type public.inventory_movement_type,
+supabase/migrations/20260914181051_inv_12_multi_product_warehouse_transfer.sql:159:  public.inventory_movement_type,
+supabase/migrations/20260914181051_inv_12_multi_product_warehouse_transfer.sql:170:  public.inventory_movement_type,
+supabase/migrations/20260914181051_inv_12_multi_product_warehouse_transfer.sql:180:  public.inventory_movement_type,
+supabase/migrations/20260924095410_add_inventory_reconciliation.sql:171:        'driver'::public.inventory_location_type
+supabase/migrations/20260924095410_add_inventory_reconciliation.sql:346:        'driver'::public.inventory_location_type
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:6:CREATE OR REPLACE FUNCTION public.record_warehouse_driver_transfer(p_movement_type inventory_movement_type, p_warehouse_id uuid, p_driver_id uuid, p_product_id uuid, p_issue_quantity numeric, p_loose_quantity numeric, p_occurred_at timestamp with time zone DEFAULT now())
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:289:    public.get_inventory_location_id(
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:296:    public.get_inventory_location_id(
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:507:    public.get_inventory_location_id(
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:513:    public.get_inventory_location_id(
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1000:    public.get_inventory_location_id(
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1007:    public.get_inventory_location_id(
+supabase/migrations/20261110183407_make_client_delivery_idempotent.sql:386:    public.get_inventory_location_id(
+supabase/migrations/20261110183407_make_client_delivery_idempotent.sql:392:    public.get_inventory_location_id(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1055:    public.get_inventory_location_id(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1061:    public.get_inventory_location_id(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2159:    public.get_inventory_location_id(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2166:    public.get_inventory_location_id(
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:947:    public.get_inventory_location_id(
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:953:    public.get_inventory_location_id(

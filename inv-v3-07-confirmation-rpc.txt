@@ -1,0 +1,253 @@
+  end loop;
+
+
+  return v_after_snapshot_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.save_machine_service_confirmation(
+  p_source_visit_id text,
+  p_client_id uuid,
+  p_stop_id uuid,
+  p_machine_id uuid,
+  p_confirmed_at timestamptz,
+  p_outcome text,
+  p_reason text DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_visit_id text := NULLIF(btrim(p_source_visit_id), '');
+  v_reason text := NULLIF(btrim(p_reason), '');
+
+  v_existing public.machine_refills%ROWTYPE;
+  v_confirmation_id uuid;
+BEGIN
+  -- Authentication and input validation.
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication is required';
+  END IF;
+
+  IF v_visit_id IS NULL THEN
+    RAISE EXCEPTION 'A service visit ID is required';
+  END IF;
+
+  IF p_client_id IS NULL
+     OR p_stop_id IS NULL
+     OR p_machine_id IS NULL THEN
+    RAISE EXCEPTION 'Client, stop and machine IDs are required';
+  END IF;
+
+  IF p_confirmed_at IS NULL THEN
+    RAISE EXCEPTION 'A confirmation timestamp is required';
+  END IF;
+
+  IF p_outcome IS DISTINCT FROM 'refilled'
+   AND p_outcome IS DISTINCT FROM 'not_needed'
+   AND p_outcome IS DISTINCT FROM 'unable_to_refill' THEN
+    RAISE EXCEPTION 'Invalid machine service outcome';
+  END IF;
+
+  IF p_outcome = 'unable_to_refill' THEN
+    IF v_reason IS NULL THEN
+      RAISE EXCEPTION 'A reason is required when unable to refill';
+    END IF;
+  ELSIF v_reason IS NOT NULL THEN
+    RAISE EXCEPTION 'A reason is only allowed when unable to refill';
+  END IF;
+
+  -- Validate stop assignment.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.stops s
+    JOIN public.routes r ON r.id = s.route_id
+    WHERE s.id = p_stop_id
+      AND s.client_id = p_client_id
+      AND r.driver_id = v_user_id
+      AND (
+        (
+          s.machine_id = p_machine_id
+          AND EXISTS (
+            SELECT 1
+            FROM public.machines m
+            WHERE m.id = p_machine_id
+              AND m.client_id = p_client_id
+          )
+        )
+        OR
+        (
+          s.machine_id IS NULL
+          AND EXISTS (
+            SELECT 1
+            FROM public.stop_machines sm
+            JOIN public.machines m
+              ON m.id = sm.machine_id
+            WHERE sm.stop_id = s.id
+              AND sm.machine_id = p_machine_id
+              AND m.client_id = p_client_id
+          )
+          AND (
+            SELECT COUNT(*)
+            FROM public.stop_machines sm
+            WHERE sm.stop_id = s.id
+          ) >= 1
+        )
+      )
+  ) THEN
+    RAISE EXCEPTION
+      'The service stop is not assigned to the current driver';
+  END IF;
+
+  -- Legacy visits require the completed after-service snapshot.
+  -- Multi-machine visits require the shared audit and delivery instead.
+  IF EXISTS (
+    SELECT 1
+    FROM public.stops s
+    WHERE s.id = p_stop_id
+      AND s.machine_id IS NOT NULL
+  ) THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.client_reserve_snapshots snapshot
+      WHERE snapshot.source_visit_id = v_visit_id
+        AND snapshot.client_id = p_client_id
+        AND snapshot.stop_id = p_stop_id
+        AND snapshot.machine_id = p_machine_id
+        AND snapshot.stage = 'after_service'
+        AND snapshot.recorded_by = v_user_id
+    ) THEN
+      RAISE EXCEPTION
+        'Client reserve after service must be synced before machine confirmation';
+    END IF;
+  ELSE
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.client_reserve_snapshots snapshot
+      JOIN public.client_deliveries delivery
+        ON delivery.reserve_snapshot_id = snapshot.id
+      WHERE snapshot.source_visit_id = v_visit_id
+        AND snapshot.client_id = p_client_id
+        AND snapshot.stop_id = p_stop_id
+        AND snapshot.machine_id IS NULL
+        AND snapshot.stage = 'before_service'
+        AND snapshot.recorded_by = v_user_id
+        AND delivery.source_visit_id = v_visit_id
+        AND delivery.client_id = p_client_id
+        AND delivery.stop_id = p_stop_id
+        AND delivery.machine_id IS NULL
+        AND delivery.delivered_by = v_user_id
+    ) THEN
+      RAISE EXCEPTION
+        'Shared inventory audit and client delivery must be synced before machine confirmation';
+    END IF;
+  END IF;
+
+  -- Serialize confirmation by visit and multi-machine stop.
+  PERFORM public.lock_multi_machine_inventory_stop(
+    v_visit_id,
+    p_stop_id
+  );
+
+  -- Never create a confirmation-only record when historical
+  -- quantity-based machine refill movements already exist.
+  IF EXISTS (
+    SELECT 1
+    FROM public.inventory_movements m
+    WHERE m.source_visit_id = v_visit_id
+      AND m.movement_type = 'machine_refill'
+  ) THEN
+    RAISE EXCEPTION
+      'This visit already contains legacy machine refill inventory movements';
+  END IF;
+
+  -- Check for an existing confirmation or legacy refill.
+  SELECT *
+  INTO v_existing
+  FROM public.machine_refills
+  WHERE source_visit_id = v_visit_id
+    AND machine_id = p_machine_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_existing.refilled_by IS DISTINCT FROM v_user_id
+       OR v_existing.client_id IS DISTINCT FROM p_client_id
+       OR v_existing.stop_id IS DISTINCT FROM p_stop_id
+       OR v_existing.machine_id IS DISTINCT FROM p_machine_id THEN
+      RAISE EXCEPTION
+        'An existing machine service record belongs to a different visit or driver';
+    END IF;
+
+    -- Do not reinterpret historical quantity-based records.
+    IF v_existing.outcome IS NULL
+       OR EXISTS (
+         SELECT 1
+         FROM public.machine_refill_items item
+         WHERE item.machine_refill_id = v_existing.id
+       ) THEN
+      RAISE EXCEPTION
+        'An existing legacy machine refill cannot be replaced by a service confirmation';
+    END IF;
+
+    -- Identical retry returns the original ID.
+    IF v_existing.outcome = p_outcome
+       AND v_existing.reason IS NOT DISTINCT FROM v_reason
+       AND v_existing.confirmed_at = p_confirmed_at THEN
+      RETURN v_existing.id;
+    END IF;
+
+    RAISE EXCEPTION
+      'A different machine service confirmation already exists for this visit';
+  END IF;
+
+  -- INV-V3-05: Do not add new machine confirmations after
+  -- the shared reserve-after snapshot has been finalized.
+  -- Identical retries have already returned above.
+  IF EXISTS (
+    SELECT 1
+    FROM public.stops s
+    WHERE s.id = p_stop_id
+      AND s.machine_id IS NULL
+  ) AND EXISTS (
+    SELECT 1
+    FROM public.client_reserve_snapshots snapshot
+    WHERE snapshot.source_visit_id = v_visit_id
+      AND snapshot.client_id = p_client_id
+      AND snapshot.stop_id = p_stop_id
+      AND snapshot.machine_id IS NULL
+      AND snapshot.stage = 'after_service'
+      AND snapshot.recorded_by = v_user_id
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot add a machine confirmation after shared reserve-after completion';
+  END IF;
+
+  -- Confirmation only: no items and no inventory movements.
+  INSERT INTO public.machine_refills (
+    source_visit_id,
+    client_id,
+    stop_id,
+    machine_id,
+    refilled_by,
+    confirmed_at,
+    outcome,
+    reason
+  )
+  VALUES (
+    v_visit_id,
+    p_client_id,
+    p_stop_id,
+    p_machine_id,
+    v_user_id,
+    p_confirmed_at,
+    p_outcome,
+    v_reason
+  )
+  RETURNING id INTO v_confirmation_id;
+
+  RETURN v_confirmation_id;
+END;
+$function$;
