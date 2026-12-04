@@ -12,9 +12,7 @@ import type {
   InventoryMovementType,
 } from "@/lib/inventory/inventory-service";
 
-import type {
-  ManagedInventoryProduct,
-} from "@/lib/inventory/inventory-product-management-service";
+import type { ManagedInventoryProduct } from "@/lib/inventory/inventory-product-management-service";
 
 import { InventoryLocationCard } from "./inventory-location-card";
 import { InventoryMovementCard } from "./inventory-movement-card";
@@ -55,14 +53,13 @@ export function InventoryManagement({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          
           <Link
             href="/dashboard/inventory/reconciliation"
             className="inline-flex items-center justify-center rounded-full bg-copper-500 px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
           >
             Reconcile inventory
           </Link>
-          
+
           <Link
             href="/dashboard/inventory/transfers"
             className="inline-flex items-center justify-center rounded-full bg-espresso-950 px-4 py-2.5 text-sm font-medium text-crema-50 transition hover:opacity-90"
@@ -275,8 +272,6 @@ function MovementSection({
           <option value="">All movement types</option>
 
           <option value="client_delivery">Client Delivery</option>
-
-          <option value="machine_refill">Machine Refill</option>
 
           <option value="warehouse_issue">Warehouse Issue</option>
 

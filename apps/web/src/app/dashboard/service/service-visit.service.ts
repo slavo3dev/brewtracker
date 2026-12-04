@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 
-import type { ServiceVisitListItem } from "./service-visit.types";
+import type {
+  MachineServiceOutcome,
+  ServiceVisitListItem,
+} from "./service-visit.types";
 
 type StopRow = {
   id: string;
@@ -31,6 +34,45 @@ type MachineRow = {
   name: string | null;
   serial_number: string | null;
 };
+
+type ConfirmationRow = {
+  stop_id: string;
+  machine_id: string;
+  source_visit_id: string;
+  outcome: string;
+  reason: string | null;
+  confirmed_at: string;
+};
+
+type MeterReadingRow = {
+  machine_id: string;
+  service_stop_id: string | null;
+  source_visit_id: string;
+  reading: number;
+  archive_total: number;
+  recorded_at: string;
+};
+
+type ServicePhotoRow = {
+  id: string;
+  machine_id: string;
+  stop_id: string;
+  source_visit_id: string;
+  kind: "exterior" | "interior_hopper" | "completed_machine";
+  stage: "before" | "after" | "signature";
+  storage_path: string;
+  captured_at: string;
+};
+
+const SERVICE_OUTCOMES = new Set<string>([
+  "refilled",
+  "not_needed",
+  "unable_to_refill",
+]);
+
+function isServiceOutcome(value: string): value is MachineServiceOutcome {
+  return SERVICE_OUTCOMES.has(value);
+}
 
 type UserRow = {
   id: string;
@@ -172,6 +214,97 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
     machines.map((machine) => [machine.id, machine]),
   );
 
+  const stopIds = stops.map((stop) => stop.id);
+
+  const { data: confirmationsData, error: confirmationsError } = await supabase
+    .from("machine_service_confirmations")
+    .select(
+      "stop_id, machine_id, source_visit_id, outcome, reason, confirmed_at",
+    )
+    .in("stop_id", stopIds);
+
+  if (confirmationsError) {
+    throw new Error(
+      `Unable to load machine service confirmations: ${confirmationsError.message}`,
+    );
+  }
+
+  const confirmationsByStopAndMachine = new Map<string, ConfirmationRow>();
+
+  for (const confirmation of (confirmationsData ?? []) as ConfirmationRow[]) {
+    if (!isServiceOutcome(confirmation.outcome)) {
+      console.warn("Ignoring unknown machine service outcome", {
+        confirmation,
+      });
+      continue;
+    }
+
+    const key = `${confirmation.stop_id}:${confirmation.machine_id}`;
+
+    const existing = confirmationsByStopAndMachine.get(key);
+
+    if (!existing || confirmation.confirmed_at > existing.confirmed_at) {
+      confirmationsByStopAndMachine.set(key, confirmation);
+    }
+  }
+
+  const [meterResult, photosResult] = await Promise.all([
+    supabase
+      .from("machine_meter_readings")
+      .select(
+        "machine_id, service_stop_id, source_visit_id, reading, archive_total, recorded_at",
+      )
+      .in("service_stop_id", stopIds),
+
+    supabase
+      .from("service_visit_photos")
+      .select(
+        "id, machine_id, stop_id, source_visit_id, kind, stage, storage_path, captured_at",
+      )
+      .in("stop_id", stopIds),
+  ]);
+
+  if (meterResult.error) {
+    throw new Error(
+      `Unable to load machine meter readings: ${meterResult.error.message}`,
+    );
+  }
+
+  if (photosResult.error) {
+    throw new Error(
+      `Unable to load service visit photos: ${photosResult.error.message}`,
+    );
+  }
+
+  const readingsByStopAndMachine = new Map<string, MeterReadingRow>();
+
+  for (const reading of (meterResult.data ?? []) as MeterReadingRow[]) {
+    if (!reading.service_stop_id) continue;
+
+    const key = `${reading.service_stop_id}:${reading.machine_id}`;
+    const existing = readingsByStopAndMachine.get(key);
+
+    if (!existing || reading.recorded_at > existing.recorded_at) {
+      readingsByStopAndMachine.set(key, reading);
+    }
+  }
+
+  const photosByStopAndMachine = new Map<string, ServicePhotoRow[]>();
+
+  for (const photo of (photosResult.data ?? []) as ServicePhotoRow[]) {
+    if (photo.stage === "signature") continue;
+
+    const key = `${photo.stop_id}:${photo.machine_id}`;
+    const existing = photosByStopAndMachine.get(key) ?? [];
+
+    existing.push(photo);
+    photosByStopAndMachine.set(key, existing);
+  }
+
+  for (const photos of photosByStopAndMachine.values()) {
+    photos.sort((a, b) => a.captured_at.localeCompare(b.captured_at));
+  }
+
   /*
    * We need the route driver to display who performed
    * the service visit.
@@ -272,11 +405,52 @@ export async function loadServiceVisits(): Promise<ServiceVisitListItem[]> {
         name: client.name,
       },
 
-      machines: machines.map((machine) => ({
-        id: machine.id,
-        name: machine.name,
-        serialNumber: machine.serial_number,
-      })),
+      machines: machines.map((machine) => {
+        const key = `${stop.id}:${machine.id}`;
+
+        const confirmation = confirmationsByStopAndMachine.get(key);
+        const reading = readingsByStopAndMachine.get(key);
+        const photos = photosByStopAndMachine.get(key) ?? [];
+
+        return {
+          id: machine.id,
+          name: machine.name,
+          serialNumber: machine.serial_number,
+
+          confirmation:
+            confirmation && isServiceOutcome(confirmation.outcome)
+              ? {
+                  outcome: confirmation.outcome,
+                  reason: confirmation.reason,
+                  confirmedAt: confirmation.confirmed_at,
+                }
+              : null,
+
+          drinkCount: reading
+            ? {
+                reading: reading.reading,
+                archiveTotal: reading.archive_total,
+                recordedAt: reading.recorded_at,
+              }
+            : null,
+
+          photos: photos
+            .filter(
+              (
+                photo,
+              ): photo is ServicePhotoRow & {
+                stage: "before" | "after";
+              } => photo.stage === "before" || photo.stage === "after",
+            )
+            .map((photo) => ({
+              id: photo.id,
+              kind: photo.kind,
+              stage: photo.stage,
+              storagePath: photo.storage_path,
+              capturedAt: photo.captured_at,
+            })),
+        };
+      }),
 
       driver: {
         id: driver.id,

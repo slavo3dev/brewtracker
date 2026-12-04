@@ -4,6 +4,31 @@ export type ServiceVisitStatus =
   | "completed"
   | "skipped";
 
+export type MachineServiceOutcome =
+  | "refilled"
+  | "not_needed"
+  | "unable_to_refill";
+
+export type MachineServiceConfirmation = {
+  outcome: MachineServiceOutcome;
+  reason: string | null;
+  confirmedAt: string;
+};
+
+export type MachineDrinkCount = {
+  reading: number;
+  archiveTotal: number;
+  recordedAt: string;
+};
+
+export type MachineServicePhoto = {
+  id: string;
+  kind: "exterior" | "interior_hopper" | "completed_machine";
+  stage: "before" | "after";
+  storagePath: string;
+  capturedAt: string;
+};
+
 export type ServiceVisitListItem = {
   id: string;
   status: ServiceVisitStatus;
@@ -27,6 +52,9 @@ export type ServiceVisitListItem = {
     id: string;
     name: string | null;
     serialNumber: string | null;
+    confirmation: MachineServiceConfirmation | null;
+    drinkCount: MachineDrinkCount | null;
+    photos: MachineServicePhoto[];
   }>;
 
   driver: {

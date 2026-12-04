@@ -212,8 +212,6 @@ export function WarehouseMovementDashboard({ data, filters }: Props) {
 
                     <TableHeading align="right">Delivered</TableHeading>
 
-                    <TableHeading align="right">Machine</TableHeading>
-
                     <TableHeading align="right">Returned</TableHeading>
 
                     <TableHeading align="right">Net</TableHeading>
@@ -256,11 +254,6 @@ export function WarehouseMovementDashboard({ data, filters }: Props) {
                       />
 
                       <QuantityCell
-                        value={row.machineRefill}
-                        unit={row.normalizedUnit}
-                      />
-
-                      <QuantityCell
                         value={row.returned}
                         unit={row.normalizedUnit}
                       />
@@ -288,9 +281,9 @@ export function WarehouseMovementDashboard({ data, filters }: Props) {
 
           <p className="mt-2 text-sm leading-6 text-steam-400">
             Driver net movement is calculated as inventory issued from
-            warehouses minus client deliveries, machine refills, and warehouse
-            returns for the selected period. It is a ledger movement value, not
-            a confirmed physical on-hand balance.
+            warehouses minus client deliveries and warehouse returns for the
+            selected period. It represents ledger movement, not a confirmed
+            physical van balance.
           </p>
         </div>
       </section>
