@@ -1,0 +1,215 @@
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:41:  'machine_refill',
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:998:-- machine_refill:
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1105:  elsif new.movement_type = 'machine_refill' then
+supabase/migrations/20260829192000_inv_9_inventory_custody_ledger.sql:1111:        'machine_refill must move inventory from client reserve to machine.';
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:125:  elsif new.movement_type = 'machine_refill' then
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:131:        'machine_refill must move inventory from driver to machine.';
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:162:create table public.machine_refills (
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:194:create table public.machine_refill_items (
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:197:  machine_refill_id uuid not null
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:198:    references public.machine_refills(id)
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:231:  constraint machine_refill_items_unique_product
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:233:      machine_refill_id,
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:237:  constraint machine_refill_items_quantities_nonnegative
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:244:  constraint machine_refill_items_normalized_unit_not_blank
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:249:  constraint machine_refill_items_base_unit_not_blank
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:254:  constraint machine_refill_items_issue_unit_not_blank
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:259:  constraint machine_refill_items_conversion_positive
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:264:  constraint machine_refill_items_package_description_not_blank
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:278:create index machine_refills_driver_time_idx
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:279:on public.machine_refills (
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:285:create index machine_refills_stop_idx
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:286:on public.machine_refills (stop_id);
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:289:create index machine_refills_machine_idx
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:290:on public.machine_refills (machine_id);
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:293:create index machine_refill_items_product_idx
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:294:on public.machine_refill_items (product_id);
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:301:alter table public.machine_refills
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:305:alter table public.machine_refill_items
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:310:on public.machine_refills
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:319:on public.machine_refill_items
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:325:    from public.machine_refills refill
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:327:      machine_refill_items.machine_refill_id
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:337:create or replace function public.save_machine_refill(
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:517:  insert into public.machine_refills (
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:550:  where machine_refills.refilled_by =
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:574:    from public.machine_refill_items
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:575:    where machine_refill_id =
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:592:  delete from public.machine_refill_items
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:593:  where machine_refill_id =
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:777:        'machine_refill',
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:816:    insert into public.machine_refill_items (
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:817:      machine_refill_id,
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:865:on function public.save_machine_refill(
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:877:on function public.save_machine_refill(
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:892:comment on table public.machine_refills is
+supabase/migrations/20260903070602_flow_18_machine_refill.sql:896:comment on table public.machine_refill_items is
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:26:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:30:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:47:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:49:  machine_refill_items_zero_reason_check;
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:52:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:54:  machine_refill_items_zero_reason_check
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:80:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:82:  machine_refill_items_zero_reason_quantity_check;
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:85:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:87:  machine_refill_items_zero_reason_quantity_check
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:101:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:103:  machine_refill_items_zero_reason_note_check;
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:106:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:108:  machine_refill_items_zero_reason_note_check
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:119:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:121:  machine_refill_items_other_reason_note_check;
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:124:alter table public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:126:  machine_refill_items_other_reason_note_check
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:141:--   machine_refilled boolean
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:153:public.was_machine_refilled(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:154:  p_machine_refill_id uuid
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:164:    from public.machine_refill_items item
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:165:    where item.machine_refill_id =
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:166:        p_machine_refill_id
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:181:-- Zero quantities create a machine_refill_item but DO NOT
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:192:create or replace function public.save_machine_refill(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:365:  insert into public.machine_refills (
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:398:  where machine_refills.refilled_by =
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:419:    from public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:420:    where machine_refill_id =
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:437:  delete from public.machine_refill_items
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:438:  where machine_refill_id =
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:708:        'machine_refill',
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:742:    insert into public.machine_refill_items (
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:743:      machine_refill_id,
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:799:on function public.save_machine_refill(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:811:on function public.save_machine_refill(
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:827:on function public.was_machine_refilled(uuid)
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:832:on function public.was_machine_refilled(uuid)
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:841:public.machine_refill_items.zero_reason is
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:846:public.machine_refill_items.zero_reason_note is
+supabase/migrations/20260903163900_flow_18_machine_refill_qa_fixes.sql:851:public.was_machine_refilled(uuid) is
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:866:-- save_machine_refill
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:867:CREATE OR REPLACE FUNCTION public.save_machine_refill(p_source_visit_id text, p_client_id uuid, p_stop_id uuid, p_machine_id uuid, p_confirmed_at timestamp with time zone, p_items jsonb)
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1033:  insert into public.machine_refills (
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1066:  where machine_refills.refilled_by =
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1087:    from public.machine_refill_items
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1088:    where machine_refill_id =
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1105:  delete from public.machine_refill_items
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1106:  where machine_refill_id =
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1381:        'machine_refill',
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1415:    insert into public.machine_refill_items (
+supabase/migrations/20261029104211_validate_all_remaining_inventory_precision.sql:1416:      machine_refill_id,
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:8:ALTER TABLE public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:15:ALTER TABLE public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:16:  ADD CONSTRAINT machine_refills_outcome_check
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:29:ALTER TABLE public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:30:  ADD CONSTRAINT machine_refills_reason_check
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:46:COMMENT ON COLUMN public.machine_refills.outcome IS
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:49:COMMENT ON COLUMN public.machine_refills.reason IS
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:76:  v_existing public.machine_refills%ROWTYPE;
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:152:      AND m.movement_type = 'machine_refill'
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:161:  FROM public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:178:         FROM public.machine_refill_items item
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:179:         WHERE item.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:197:  INSERT INTO public.machine_refills (
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:277:BEFORE UPDATE OR DELETE ON public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:294:  FROM public.machine_refills refill
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:295:  WHERE refill.id = NEW.machine_refill_id;
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:304:      FROM public.machine_refills refill
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:305:      WHERE refill.id = NEW.machine_refill_id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:318:BEFORE INSERT OR UPDATE ON public.machine_refill_items
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:332:  IF NEW.movement_type = 'machine_refill' THEN
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:345:      FROM public.machine_refills refill
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:383:BEFORE INSERT ON public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:392:ALTER FUNCTION public.save_machine_refill(
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:400:RENAME TO save_machine_refill_legacy_impl;
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:404:REVOKE ALL ON FUNCTION public.save_machine_refill_legacy_impl(
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:415:CREATE FUNCTION public.save_machine_refill(
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:431:  v_existing public.machine_refills%ROWTYPE;
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:483:  FROM public.machine_refills
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:509:        FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:510:        WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:515:          AND m.movement_type = 'machine_refill'
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:590:      FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:591:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:600:      LEFT JOIN public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:601:        ON i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:627:      FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:630:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:641:              OR m.movement_type <> 'machine_refill'
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:668:      FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:675:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:693:      FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:708:        AND m.movement_type = 'machine_refill'
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:711:          FROM public.machine_refill_items i
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:712:          WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:724:  SELECT public.save_machine_refill_legacy_impl(
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:741:REVOKE ALL ON FUNCTION public.save_machine_refill(
+supabase/migrations/20261112162937_inv_v3_04_machine_service_confirmation.sql:750:GRANT EXECUTE ON FUNCTION public.save_machine_refill(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:92:ALTER TABLE public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:93:  DROP CONSTRAINT machine_refills_source_visit_id_key;
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:95:ALTER TABLE public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:96:  ADD CONSTRAINT machine_refills_visit_machine_unique
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:109:-- remain stored separately in machine_refills.
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1540:          from public.machine_refills mr
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1712:  v_existing public.machine_refills%ROWTYPE;
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1846:      AND m.movement_type = 'machine_refill'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1855:  FROM public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1873:         FROM public.machine_refill_items item
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1874:         WHERE item.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:1914:  INSERT INTO public.machine_refills (
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2026:CREATE OR REPLACE FUNCTION public.save_machine_refill_legacy_impl(p_source_visit_id text, p_client_id uuid, p_stop_id uuid, p_machine_id uuid, p_confirmed_at timestamp with time zone, p_items jsonb)
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2192:  insert into public.machine_refills (
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2225:  where machine_refills.refilled_by =
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2246:    from public.machine_refill_items
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2247:    where machine_refill_id =
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2264:  delete from public.machine_refill_items
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2265:  where machine_refill_id =
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2540:        'machine_refill',
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2574:    insert into public.machine_refill_items (
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2575:      machine_refill_id,
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2626:CREATE OR REPLACE FUNCTION public.save_machine_refill(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2642:  v_existing public.machine_refills%ROWTYPE;
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2696:    FROM public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2705:  FROM public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2731:        FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2732:        WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2737:          AND m.movement_type = 'machine_refill'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2812:      FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2813:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2822:      LEFT JOIN public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2823:        ON i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2849:      FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2852:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2863:              OR m.movement_type <> 'machine_refill'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2890:      FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2897:      WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2915:      FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2930:        AND m.movement_type = 'machine_refill'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2933:          FROM public.machine_refill_items i
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2934:          WHERE i.machine_refill_id = v_existing.id
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:2946:  SELECT public.save_machine_refill_legacy_impl(
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3189:        FROM public.machine_refills mr
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3207:    FROM public.machine_refills mr
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3217:    FROM public.machine_refills mr
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3251:      AND movement.movement_type = 'machine_refill'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3363:      'machine_refills'
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3380:    ELSIF TG_TABLE_NAME = 'machine_refill_items' THEN
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3383:      FROM public.machine_refills r
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3384:      WHERE r.id = v_row.machine_refill_id;
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3439:CREATE TRIGGER guard_completed_multi_machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3440:BEFORE INSERT OR UPDATE OR DELETE ON public.machine_refills
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3444:CREATE TRIGGER guard_completed_multi_machine_refill_items
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3445:BEFORE INSERT OR UPDATE OR DELETE ON public.machine_refill_items
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3459:  public.machine_refills,
+supabase/migrations/20261118181309_inv_v3_05_multi_machine_service_persistence.sql:3460:  public.machine_refill_items
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1433:          from public.machine_refills mr
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1606:  v_existing public.machine_refills%ROWTYPE;
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1740:      AND m.movement_type = 'machine_refill'
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1749:  FROM public.machine_refills
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1767:         FROM public.machine_refill_items item
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1768:         WHERE item.machine_refill_id = v_existing.id
+supabase/migrations/20261126211000_inv_v3_05_unified_one_to_n_machine_validation.sql:1808:  INSERT INTO public.machine_refills (
+supabase/migrations/20261128143000_inv_v3_05_complete_route_after_final_stop.sql:233:        FROM public.machine_refills mr
+supabase/migrations/20261128143000_inv_v3_05_complete_route_after_final_stop.sql:251:    FROM public.machine_refills mr
+supabase/migrations/20261128143000_inv_v3_05_complete_route_after_final_stop.sql:261:    FROM public.machine_refills mr
+supabase/migrations/20261128143000_inv_v3_05_complete_route_after_final_stop.sql:295:      AND movement.movement_type = 'machine_refill'
+supabase/migrations/20261202231356_inv_v3_07_fix_multi_machine_remove_exception.sql:976:    or exists (select 1 from public.machine_refills where stop_id = v_stop_id)
