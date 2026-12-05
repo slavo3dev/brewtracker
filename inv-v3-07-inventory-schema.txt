@@ -1,0 +1,260 @@
+------------------------------------------------------------
+-- INV-9: Inventory Custody Ledger & Movement Model
+--
+-- Establishes the inventory custody foundation for:
+--
+--   Warehouse -> Driver
+--   Driver -> Client Reserve
+--   Client Reserve -> Machine
+--   Driver -> Warehouse
+--
+-- Inventory movements are immutable historical facts.
+--
+-- Quantity values are normalized using the product packaging
+-- model introduced in INV-8. Every movement snapshots the
+-- packaging conversion used when the movement occurred.
+--
+-- This migration intentionally does NOT integrate the
+-- existing FLOW-8 restock workflow with the new ledger.
+------------------------------------------------------------
+
+
+------------------------------------------------------------
+-- 1. INVENTORY LOCATION TYPE
+------------------------------------------------------------
+
+create type public.inventory_location_type as enum (
+  'warehouse',
+  'driver',
+  'client_reserve',
+  'machine'
+);
+
+
+------------------------------------------------------------
+-- 2. INVENTORY MOVEMENT TYPE
+------------------------------------------------------------
+
+create type public.inventory_movement_type as enum (
+  'warehouse_issue',
+  'client_delivery',
+  'machine_refill',
+  'warehouse_return',
+  'adjustment'
+);
+
+
+------------------------------------------------------------
+-- 3. INVENTORY LOCATIONS
+--
+-- A canonical representation of every place where inventory
+-- may be held.
+--
+-- Examples:
+--
+-- warehouse
+-- driver / van
+-- client visible reserve
+-- machine
+------------------------------------------------------------
+
+create table public.inventory_locations (
+  id uuid primary key default gen_random_uuid(),
+
+  location_type public.inventory_location_type not null,
+
+  warehouse_id uuid
+    references public.warehouses(id)
+    on delete restrict,
+
+  driver_id uuid
+    references public.users(id)
+    on delete restrict,
+
+  client_id uuid
+    references public.clients(id)
+    on delete restrict,
+
+  machine_id uuid
+    references public.machines(id)
+    on delete restrict,
+
+  created_at timestamptz not null default now(),
+
+  ----------------------------------------------------------
+  -- The entity FK must correspond exactly to location_type.
+  ----------------------------------------------------------
+
+  constraint inventory_locations_entity_matches_type
+  check (
+    (
+      location_type = 'warehouse'
+      and warehouse_id is not null
+      and driver_id is null
+      and client_id is null
+      and machine_id is null
+    )
+    or
+    (
+      location_type = 'driver'
+      and warehouse_id is null
+      and driver_id is not null
+      and client_id is null
+      and machine_id is null
+    )
+    or
+    (
+      location_type = 'client_reserve'
+      and warehouse_id is null
+      and driver_id is null
+      and client_id is not null
+      and machine_id is null
+    )
+    or
+    (
+      location_type = 'machine'
+      and warehouse_id is null
+      and driver_id is null
+      and client_id is null
+      and machine_id is not null
+    )
+  )
+);
+
+
+------------------------------------------------------------
+-- 4. ONE CANONICAL LOCATION PER ENTITY
+------------------------------------------------------------
+
+create unique index inventory_locations_warehouse_unique
+on public.inventory_locations (warehouse_id)
+where location_type = 'warehouse';
+
+
+create unique index inventory_locations_driver_unique
+on public.inventory_locations (driver_id)
+where location_type = 'driver';
+
+
+create unique index inventory_locations_client_unique
+on public.inventory_locations (client_id)
+where location_type = 'client_reserve';
+
+
+create unique index inventory_locations_machine_unique
+on public.inventory_locations (machine_id)
+where location_type = 'machine';
+
+
+------------------------------------------------------------
+-- 5. INVENTORY MOVEMENT LEDGER
+--
+-- This is an append-only historical ledger.
+--
+-- Example:
+--
+-- Warehouse -> Driver
+-- product = Illy Intenso
+-- entered = 2 cases + 3 bags
+-- conversion = 6 bags / case
+-- normalized = 15 bags
+--
+-- The conversion snapshot MUST remain unchanged even if the
+-- product packaging configuration changes later.
+------------------------------------------------------------
+
+create table public.inventory_movements (
+  id uuid primary key default gen_random_uuid(),
+
+  movement_type public.inventory_movement_type not null,
+
+  product_id uuid not null
+    references public.inventory_products(id)
+    on delete restrict,
+
+  ----------------------------------------------------------
+  -- Custody transfer
+  ----------------------------------------------------------
+
+  from_location_id uuid
+    references public.inventory_locations(id)
+    on delete restrict,
+
+  to_location_id uuid
+    references public.inventory_locations(id)
+    on delete restrict,
+
+  ----------------------------------------------------------
+  -- Normalized quantity
+  ----------------------------------------------------------
+
+  normalized_quantity numeric(12, 3) not null,
+
+  normalized_unit text not null,
+
+  ----------------------------------------------------------
+  -- Original driver/admin input
+  ----------------------------------------------------------
+
+  entered_issue_quantity numeric(12, 3)
+    not null
+    default 0,
+
+  entered_loose_quantity numeric(12, 3)
+    not null
+    default 0,
+
+  ----------------------------------------------------------
+  -- Historical packaging snapshot
+  ----------------------------------------------------------
+
+  base_unit_snapshot text not null,
+
+  issue_unit_snapshot text not null,
+
+  units_per_issue_unit_snapshot numeric not null,
+
+  package_description_snapshot text,
+
+  ----------------------------------------------------------
+  -- Operational context
+  ----------------------------------------------------------
+
+  source_visit_id text,
+
+  stop_id uuid
+    references public.stops(id)
+    on delete restrict,
+
+  machine_id uuid
+    references public.machines(id)
+    on delete restrict,
+
+  recorded_by uuid not null
+    references public.users(id)
+    on delete restrict,
+
+  occurred_at timestamptz not null,
+
+  created_at timestamptz not null default now(),
+
+  ----------------------------------------------------------
+  -- Quantity validation
+  ----------------------------------------------------------
+
+  constraint inventory_movements_quantity_positive
+  check (
+    normalized_quantity > 0
+  ),
+
+  constraint inventory_movements_issue_quantity_nonnegative
+  check (
+    entered_issue_quantity >= 0
+  ),
+
+  constraint inventory_movements_loose_quantity_nonnegative
+  check (
+    entered_loose_quantity >= 0
+  ),
+
+  ----------------------------------------------------------

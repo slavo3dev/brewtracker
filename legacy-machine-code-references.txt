@@ -1,0 +1,38 @@
+apps/mobile/src/features/service-visit/UnifiedMachineRefillStep.tsx:84:    machine.currentStep !== "machine_refill"
+apps/mobile/src/features/service-visit/multi-machine-visit.types.ts:44:  | "machine_refill"
+apps/mobile/src/features/service-visit/service-visit.types.ts:30:    id: "machine_refill",
+apps/mobile/src/features/service-visit/state/multi-machine-visit.transitions.ts:21:  steps.push("machine_refill", "after_service");
+apps/mobile/src/features/service-visit/state/multi-machine-visit.transitions.ts:102:    case "machine_refill": {
+apps/mobile/src/features/service-visit/state/multi-machine-visit.validation.ts:195:    if (hasReachedStep("machine_refill")) {
+apps/mobile/src/features/service-visit/unified-visit-screen.config.ts:11:  machine_refill: "Machine Refill",
+apps/mobile/src/features/service-visit/unified-visit-screen.config.ts:68:    "machine_refill",
+apps/mobile/src/hooks/useUnifiedMachineRefillStep.ts:43:    machine.currentStep !== "machine_refill" ||
+apps/mobile/src/hooks/useUnifiedMachineRefillStep.ts:93:    machine.currentStep !== "machine_refill" ||
+apps/mobile/src/screens/UnifiedServiceVisitScreen.tsx:295:            ) : currentStep === "machine_refill" ? (
+apps/web/src/app/dashboard/inventory/inventory-management.tsx:279:          <option value="machine_refill">Machine Refill</option>
+apps/web/src/app/dashboard/inventory/inventory-movement-card.tsx:275:    case "machine_refill":
+apps/web/src/lib/inventory/inventory-service.ts:610:      "machine_refill",
+apps/web/src/lib/inventory/inventory-service.ts:741:      case "machine_refill":
+apps/web/src/lib/inventory/inventory-service.ts:789:      case "machine_refill":
+packages/types/src/database.ts:1158:      machine_refill_items: {
+packages/types/src/database.ts:1167:          machine_refill_id: string
+packages/types/src/database.ts:1184:          machine_refill_id: string
+packages/types/src/database.ts:1201:          machine_refill_id?: string
+packages/types/src/database.ts:1212:            foreignKeyName: "machine_refill_items_machine_refill_id_fkey"
+packages/types/src/database.ts:1213:            columns: ["machine_refill_id"]
+packages/types/src/database.ts:1215:            referencedRelation: "machine_refills"
+packages/types/src/database.ts:1219:            foreignKeyName: "machine_refill_items_movement_id_fkey"
+packages/types/src/database.ts:1226:            foreignKeyName: "machine_refill_items_product_id_fkey"
+packages/types/src/database.ts:1234:      machine_refills: {
+packages/types/src/database.ts:1276:            foreignKeyName: "machine_refills_client_id_fkey"
+packages/types/src/database.ts:1283:            foreignKeyName: "machine_refills_machine_id_fkey"
+packages/types/src/database.ts:1290:            foreignKeyName: "machine_refills_refilled_by_fkey"
+packages/types/src/database.ts:1297:            foreignKeyName: "machine_refills_stop_id_fkey"
+packages/types/src/database.ts:2831:      save_machine_refill: {
+packages/types/src/database.ts:2842:      save_machine_refill_legacy_impl: {
+packages/types/src/database.ts:2924:      was_machine_refilled: {
+packages/types/src/database.ts:2925:        Args: { p_machine_refill_id: string }
+packages/types/src/database.ts:2941:        | "machine_refill"
+packages/types/src/database.ts:3106:        "machine_refill",
+packages/types/src/inventory-movement.ts:19:  | "machine_refill"
+packages/types/src/inventory-movement.ts:153:      movementType === "machine_refill" &&

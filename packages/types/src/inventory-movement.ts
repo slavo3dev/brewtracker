@@ -3,20 +3,13 @@ import type {
   InventoryQuantityInput,
 } from "./inventory";
 
-import {
-  normalizeInventoryQuantity,
-} from "./inventory";
+import { normalizeInventoryQuantity } from "./inventory";
 
-export type InventoryLocationType =
-  | "warehouse"
-  | "driver"
-  | "client_reserve"
-  | "machine";
+export type InventoryLocationType = "warehouse" | "driver" | "client_reserve";
 
 export type InventoryMovementType =
   | "warehouse_issue"
   | "client_delivery"
-  | "machine_refill"
   | "warehouse_return"
   | "adjustment";
 
@@ -72,9 +65,7 @@ export function prepareInventoryMovement(
     input.toLocationId &&
     input.fromLocationId === input.toLocationId
   ) {
-    throw new Error(
-      "Inventory source and destination must be different.",
-    );
+    throw new Error("Inventory source and destination must be different.");
   }
 
   const normalized = normalizeInventoryQuantity(
@@ -83,9 +74,7 @@ export function prepareInventoryMovement(
   );
 
   if (normalized.normalizedQuantity <= 0) {
-    throw new Error(
-      "Inventory movement quantity must be greater than zero.",
-    );
+    throw new Error("Inventory movement quantity must be greater than zero.");
   }
 
   return {
@@ -95,41 +84,29 @@ export function prepareInventoryMovement(
     fromLocationId: input.fromLocationId,
     toLocationId: input.toLocationId,
 
-    normalizedQuantity:
-      normalized.normalizedQuantity,
+    normalizedQuantity: normalized.normalizedQuantity,
 
-    normalizedUnit:
-      normalized.normalizedUnit,
+    normalizedUnit: normalized.normalizedUnit,
 
-    enteredIssueQuantity:
-      normalized.issueUnits,
+    enteredIssueQuantity: normalized.issueUnits,
 
-    enteredLooseQuantity:
-      normalized.looseBaseUnits,
+    enteredLooseQuantity: normalized.looseBaseUnits,
 
-    baseUnitSnapshot:
-      normalized.conversionSnapshot.baseUnit,
+    baseUnitSnapshot: normalized.conversionSnapshot.baseUnit,
 
-    issueUnitSnapshot:
-      normalized.conversionSnapshot.issueUnit,
+    issueUnitSnapshot: normalized.conversionSnapshot.issueUnit,
 
-    unitsPerIssueUnitSnapshot:
-      normalized.conversionSnapshot.unitsPerIssueUnit,
+    unitsPerIssueUnitSnapshot: normalized.conversionSnapshot.unitsPerIssueUnit,
 
-    packageDescriptionSnapshot:
-      input.packaging.packageDescription,
+    packageDescriptionSnapshot: input.packaging.packageDescription,
 
-    sourceVisitId:
-      input.sourceVisitId ?? null,
+    sourceVisitId: input.sourceVisitId ?? null,
 
-    stopId:
-      input.stopId ?? null,
+    stopId: input.stopId ?? null,
 
-    machineId:
-      input.machineId ?? null,
+    machineId: input.machineId ?? null,
 
-    occurredAt:
-      input.occurredAt,
+    occurredAt: input.occurredAt,
   };
 }
 
@@ -139,26 +116,15 @@ export function assertInventoryMovementPath(
   toType: InventoryLocationType,
 ): void {
   const valid =
-    (
-      movementType === "warehouse_issue" &&
+    (movementType === "warehouse_issue" &&
       fromType === "warehouse" &&
-      toType === "driver"
-    ) ||
-    (
-      movementType === "client_delivery" &&
+      toType === "driver") ||
+    (movementType === "client_delivery" &&
       fromType === "driver" &&
-      toType === "client_reserve"
-    ) ||
-    (
-      movementType === "machine_refill" &&
+      toType === "client_reserve") ||
+    (movementType === "warehouse_return" &&
       fromType === "driver" &&
-      toType === "machine"
-    ) ||
-    (
-      movementType === "warehouse_return" &&
-      fromType === "driver" &&
-      toType === "warehouse"
-    );
+      toType === "warehouse");
 
   if (!valid) {
     throw new Error(

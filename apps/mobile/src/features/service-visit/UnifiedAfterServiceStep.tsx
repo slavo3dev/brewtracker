@@ -42,6 +42,7 @@ export default function UnifiedAfterServiceStep() {
     unifiedAfterService,
     advanceUnifiedVisit,
     claimUnifiedAfterPhotoUpload,
+    runProtectedPhotoOperation,
   } = useServiceVisit();
 
   const machine =
@@ -71,127 +72,128 @@ export default function UnifiedAfterServiceStep() {
     targetMachineId: string,
     localUri: string,
   ): Promise<void> {
-    if (uploadingRef.current.has(localUri)) return;
+    return runProtectedPhotoOperation(async () => {
+      if (uploadingRef.current.has(localUri)) return;
 
-    const savedMachine = savedVisit.machines.find(
-      (item) => item.machineId === targetMachineId,
-    );
-    const photo = savedMachine?.afterService.afterPhoto;
-
-    if (!photo || photo.localUri !== localUri) return;
-
-    let claimedAttemptId: string | null = null;
-    let uploadedResult:
-    | Awaited<ReturnType<typeof uploadAfterPhoto>>
-    | null = null;
-
-    uploadingRef.current.add(localUri);
-
-    try {
-      const claimedVisit = await claimUnifiedAfterPhotoUpload(
-        targetMachineId,
-        localUri,
-      );
-
-      const claimedPhoto = claimedVisit.machines.find(
+      const savedMachine = savedVisit.machines.find(
         (item) => item.machineId === targetMachineId,
-      )?.afterService.afterPhoto;
-
-      if (!claimedPhoto || claimedPhoto.localUri !== localUri) {
-        throw new PhotoUploadNotEligibleError();
-      }
-
-      if (!claimedPhoto.uploadAttemptId) {
-        throw new Error("The claimed after-photo has no upload attempt ID.");
-      }
-
-      claimedAttemptId = claimedPhoto.uploadAttemptId;
-
-      const uploaded = await uploadAfterPhoto({
-        userId: claimedVisit.userId,
-        visitId: claimedVisit.id,
-        stopId: claimedVisit.stopId,
-        machineId: targetMachineId,
-        localUri: claimedPhoto.localUri,
-        capturedAt: claimedPhoto.capturedAt,
-      });
-
-      uploadedResult = uploaded;
-
-      await unifiedAfterService.updateAfterPhotoUpload(
-        targetMachineId,
-        localUri,
-        {
-          uploadStatus: "uploaded",
-          uploadAttemptId: claimedAttemptId,
-          storagePath: uploaded.storagePath,
-          databaseId: uploaded.databaseId,
-          uploadError: null,
-          uploadedAt: new Date().toISOString(),
-        },
       );
-    } catch (error) {
-      if (error instanceof PhotoUploadNotEligibleError) {
-        return;
-      }
+      const photo = savedMachine?.afterService.afterPhoto;
 
-      if (uploadedResult && claimedAttemptId) {
+      if (!photo || photo.localUri !== localUri) return;
+
+      let claimedAttemptId: string | null = null;
+      let uploadedResult: Awaited<ReturnType<typeof uploadAfterPhoto>> | null =
+        null;
+
+      uploadingRef.current.add(localUri);
+
+      try {
+        const claimedVisit = await claimUnifiedAfterPhotoUpload(
+          targetMachineId,
+          localUri,
+        );
+
+        const claimedPhoto = claimedVisit.machines.find(
+          (item) => item.machineId === targetMachineId,
+        )?.afterService.afterPhoto;
+
+        if (!claimedPhoto || claimedPhoto.localUri !== localUri) {
+          throw new PhotoUploadNotEligibleError();
+        }
+
+        if (!claimedPhoto.uploadAttemptId) {
+          throw new Error("The claimed after-photo has no upload attempt ID.");
+        }
+
+        claimedAttemptId = claimedPhoto.uploadAttemptId;
+
+        const uploaded = await uploadAfterPhoto({
+          userId: claimedVisit.userId,
+          visitId: claimedVisit.id,
+          stopId: claimedVisit.stopId,
+          machineId: targetMachineId,
+          localUri: claimedPhoto.localUri,
+          capturedAt: claimedPhoto.capturedAt,
+        });
+
+        uploadedResult = uploaded;
+
+        await unifiedAfterService.updateAfterPhotoUpload(
+          targetMachineId,
+          localUri,
+          {
+            uploadStatus: "uploaded",
+            uploadAttemptId: claimedAttemptId,
+            storagePath: uploaded.storagePath,
+            databaseId: uploaded.databaseId,
+            uploadError: null,
+            uploadedAt: new Date().toISOString(),
+          },
+        );
+      } catch (error) {
+        if (error instanceof PhotoUploadNotEligibleError) {
+          return;
+        }
+
+        if (uploadedResult && claimedAttemptId) {
+          try {
+            await unifiedAfterService.updateAfterPhotoUpload(
+              targetMachineId,
+              localUri,
+              {
+                uploadStatus: "uploaded",
+                uploadAttemptId: claimedAttemptId,
+                storagePath: uploadedResult.storagePath,
+                databaseId: uploadedResult.databaseId,
+                uploadError: null,
+                uploadedAt: new Date().toISOString(),
+              },
+            );
+          } catch (retryError) {
+            console.warn(
+              "After photo uploaded remotely, but local status could not be persisted:",
+              retryError,
+            );
+
+            setErrorMessage(
+              "The photo was uploaded, but its local status could not be saved. Please restart the app to recover synchronization.",
+            );
+          }
+
+          return;
+        }
+
+        const message = friendlyUploadError(error);
+
+        if (!claimedAttemptId) {
+          console.warn(
+            "After-photo upload failed before an attempt ID was established.",
+            error,
+          );
+          setErrorMessage(message);
+          return;
+        }
+
         try {
           await unifiedAfterService.updateAfterPhotoUpload(
             targetMachineId,
             localUri,
             {
-              uploadStatus: "uploaded",
+              uploadStatus: "failed",
               uploadAttemptId: claimedAttemptId,
-              storagePath: uploadedResult.storagePath,
-              databaseId: uploadedResult.databaseId,
-              uploadError: null,
-              uploadedAt: new Date().toISOString(),
+              uploadError: message,
             },
           );
-        } catch (retryError) {
-          console.warn(
-            "After photo uploaded remotely, but local status could not be persisted:",
-            retryError,
-          );
-
-          setErrorMessage(
-            "The photo was uploaded, but its local status could not be saved. Please restart the app to recover synchronization.",
-          );
+        } catch (updateError) {
+          console.warn("Unable to update after-photo status:", updateError);
         }
 
-        return;
-      }
-
-      const message = friendlyUploadError(error);
-
-      if (!claimedAttemptId) {
-        console.warn(
-          "After-photo upload failed before an attempt ID was established.",
-          error,
-        );
         setErrorMessage(message);
-        return;
+      } finally {
+        uploadingRef.current.delete(localUri);
       }
-
-      try {
-        await unifiedAfterService.updateAfterPhotoUpload(
-          targetMachineId,
-          localUri,
-          {
-            uploadStatus: "failed",
-            uploadAttemptId: claimedAttemptId,
-            uploadError: message,
-          },
-        );
-      } catch (updateError) {
-        console.warn("Unable to update after-photo status:", updateError);
-      }
-
-      setErrorMessage(message);
-    } finally {
-      uploadingRef.current.delete(localUri);
-    }
+    });
   }
 
   async function handleOpenCamera(): Promise<void> {
