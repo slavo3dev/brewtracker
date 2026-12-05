@@ -67,7 +67,7 @@ export type TodayRoute = {
 export type TodayRouteSnapshot = {
   userId: string;
   routeDate: string;
-  route: TodayRoute | null;
+  routes: TodayRoute[];
   syncedAt: string;
 };
 

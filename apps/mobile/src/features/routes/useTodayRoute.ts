@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import {
-  loadTodayRoute,
-  refreshTodayRoute,
-} from "./route.service";
-import type {
-  RouteDataSource,
-  TodayRoute,
-} from "./route.types";
+import { loadTodayRoute, refreshTodayRoute } from "./route.service";
+import type { RouteDataSource, TodayRoute } from "./route.types";
 
 type UseTodayRouteResult = {
-  route: TodayRoute | null;
+  routes: TodayRoute[];
   source: RouteDataSource;
   syncedAt: string | null;
   loading: boolean;
@@ -21,20 +15,14 @@ type UseTodayRouteResult = {
   refresh: () => Promise<void>;
 };
 
-export function useTodayRoute(
-  refreshKey: number,
-): UseTodayRouteResult {
-  const [route, setRoute] = useState<TodayRoute | null>(null);
+export function useTodayRoute(refreshKey: number): UseTodayRouteResult {
+  const [routes, setRoutes] = useState<TodayRoute[]>([]);
   const [source, setSource] = useState<RouteDataSource>(null);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(
-    null,
-  );
-  const [warningMessage, setWarningMessage] = useState<string | null>(
-    null,
-  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [warningMessage, setWarningMessage] = useState<string | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -43,12 +31,12 @@ export function useTodayRoute(
     try {
       const result = await loadTodayRoute();
 
-      setRoute(result.route);
+      setRoutes(result.routes);
       setSource(result.source);
       setSyncedAt(result.syncedAt);
       setWarningMessage(result.warningMessage);
     } catch (error) {
-      setRoute(null);
+      setRoutes([]);
       setSource(null);
       setSyncedAt(null);
       setWarningMessage(null);
@@ -70,7 +58,7 @@ export function useTodayRoute(
     try {
       const result = await refreshTodayRoute();
 
-      setRoute(result.route);
+      setRoutes(result.routes);
       setSource(result.source);
       setSyncedAt(result.syncedAt);
       setWarningMessage(result.warningMessage);
@@ -90,7 +78,7 @@ export function useTodayRoute(
   }, [reload, refreshKey]);
 
   return {
-    route,
+    routes,
     source,
     syncedAt,
     loading,

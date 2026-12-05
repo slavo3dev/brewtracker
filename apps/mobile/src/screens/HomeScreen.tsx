@@ -79,7 +79,7 @@ export default function HomeScreen({
   const [timeClockError, setTimeClockError] = useState<string | null>(null);
 
   const {
-    route,
+    routes,
     source,
     syncedAt,
     loading: loadingRoute,
@@ -313,7 +313,7 @@ export default function HomeScreen({
         ) : null}
 
         <TodayRouteCard
-          route={route}
+          routes={routes}
           source={source}
           syncedAt={syncedAt}
           loading={loadingRoute}

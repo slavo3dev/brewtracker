@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type {
+  TodayRoute,
   TodayRouteSnapshot,
   TodayRouteStop,
 } from "./route.types";
@@ -52,21 +53,35 @@ export async function readTodayRouteSnapshot(
   }
 
   try {
-    const parsedValue = JSON.parse(storedValue) as TodayRouteSnapshot;
+    const parsedValue = JSON.parse(
+      storedValue,
+    ) as Partial<TodayRouteSnapshot> & {
+      route?: TodayRoute | null;
+    };
 
     if (parsedValue.userId !== userId || parsedValue.routeDate !== routeDate) {
       await AsyncStorage.removeItem(key);
       return null;
     }
 
+    const routes = Array.isArray(parsedValue.routes)
+      ? parsedValue.routes
+      : parsedValue.route
+        ? [parsedValue.route]
+        : [];
+
+    if (typeof parsedValue.syncedAt !== "string") {
+      throw new Error("Invalid route cache timestamp.");
+    }
+
     return {
-      ...parsedValue,
-      route: parsedValue.route
-        ? {
-            ...parsedValue.route,
-            stops: parsedValue.route.stops.map(normalizeCachedStop),
-          }
-        : null,
+      userId,
+      routeDate,
+      syncedAt: parsedValue.syncedAt,
+      routes: routes.map((route) => ({
+        ...route,
+        stops: route.stops.map(normalizeCachedStop),
+      })),
     };
   } catch {
     await AsyncStorage.removeItem(key);
