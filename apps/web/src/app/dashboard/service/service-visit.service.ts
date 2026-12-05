@@ -98,9 +98,17 @@ async function createServicePhotoSignedUrls(
     return new Map();
   }
 
+  const normalizedPaths = uniquePaths.map((path) => ({
+    original: path,
+    normalized: path.replace(/%3A/gi, ":"),
+  }));
+
   const { data, error } = await supabase.storage
     .from(SERVICE_VISIT_PHOTOS_BUCKET)
-    .createSignedUrls(uniquePaths, PHOTO_URL_EXPIRY_SECONDS);
+    .createSignedUrls(
+      normalizedPaths.map((item) => item.normalized),
+      PHOTO_URL_EXPIRY_SECONDS,
+    );
 
   if (error) {
     console.warn("Unable to create service photo signed URLs:", {
@@ -110,9 +118,18 @@ async function createServicePhotoSignedUrls(
     return new Map();
   }
 
-  return new Map(
-    data.map((result) => [result.path ?? "", result.signedUrl ?? null]),
-  );
+  const signedUrls = new Map<string, string | null>();
+
+  normalizedPaths.forEach((item, index) => {
+    const result = data[index];
+
+    signedUrls.set(
+      item.original,
+      result?.error ? null : (result?.signedUrl ?? null),
+    );
+  });
+
+  return signedUrls;
 }
 
 async function createSignatureSignedUrls(
@@ -135,6 +152,15 @@ async function createSignatureSignedUrls(
     });
 
     return new Map();
+  }
+
+  for (const result of data ?? []) {
+    if (result.error) {
+      console.warn("Unable to sign service visit signature:", {
+        path: result.path,
+        error: result.error,
+      });
+    }
   }
 
   return new Map(
