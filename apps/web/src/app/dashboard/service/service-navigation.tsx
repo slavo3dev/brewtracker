@@ -12,6 +12,10 @@ const items = [
     label: "Service Visits",
     href: "/dashboard/service/visits",
   },
+  {
+    label: "Service History",
+    href: "/dashboard/service/visits/history",
+  },
 ] as const;
 
 export function ServiceNavigation() {
@@ -22,12 +26,12 @@ export function ServiceNavigation() {
       aria-label="Service sections"
       className="mt-7 border-b border-latte-200"
     >
-      <div className="flex gap-6">
+      <div className="flex flex-wrap gap-6">
         {items.map((item) => {
           const isActive =
-            item.href === "/dashboard/service"
-              ? pathname === item.href
-              : pathname.startsWith(item.href);
+            pathname === item.href ||
+            (item.href === "/dashboard/service/visits/history" &&
+              pathname.startsWith(`${item.href}/`));
 
           return (
             <Link

@@ -30,12 +30,20 @@ export type MachineServicePhoto = {
   signedUrl: string | null;
 };
 
+export type ServiceVisitSignature = {
+  id: string;
+  signedAt: string;
+  storagePath: string;
+  signedUrl: string | null;
+};
+
 export type ServiceVisitListItem = {
   id: string;
   status: ServiceVisitStatus;
 
   arrivedAt: string | null;
   completedAt: string | null;
+  signature: ServiceVisitSignature | null;
 
   client: {
     id: string;

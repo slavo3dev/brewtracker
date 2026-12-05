@@ -306,6 +306,44 @@ export function ServiceVisitCard({ visit }: Props) {
           </div>
         )}
       </section>
+      <section className="mt-6 border-t border-latte-200 pt-5">
+        <h4 className="text-sm font-semibold text-espresso-950">
+          Client confirmation
+        </h4>
+
+        {visit.signature ? (
+          <div className="mt-4">
+            <p className="text-xs text-steam-400">
+              Signed: {new Date(visit.signature.signedAt).toLocaleString()}
+            </p>
+
+            {visit.signature.signedUrl ? (
+              <a
+                href={visit.signature.signedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 block max-w-sm overflow-hidden rounded-xl border border-latte-200 bg-white p-3"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={visit.signature.signedUrl}
+                  alt="Client signature for this service visit"
+                  loading="lazy"
+                  className="max-h-40 w-full object-contain"
+                />
+              </a>
+            ) : (
+              <p className="mt-3 text-sm text-steam-400">
+                Signature image unavailable.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-steam-400">
+            No client signature recorded.
+          </p>
+        )}
+      </section>
     </article>
   );
 }
