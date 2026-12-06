@@ -15,7 +15,9 @@ export async function loadMultiMachineEmailItems(
     .order("sequence_number", { ascending: true });
 
   if (assignmentError) {
-    throw new Error(`Unable to load assigned machines: ${assignmentError.message}`);
+    throw new Error(
+      `Unable to load assigned machines: ${assignmentError.message}`,
+    );
   }
 
   if (!assignments || assignments.length < 1) {
@@ -34,12 +36,12 @@ export async function loadMultiMachineEmailItems(
   }
 
   const { data: confirmations, error: confirmationError } = await supabaseAdmin
-    .from("machine_refills")
+    .from("machine_service_confirmations")
     .select("machine_id, outcome, reason, confirmed_at")
     .eq("source_visit_id", sourceVisitId)
     .eq("stop_id", stopId)
     .eq("client_id", clientId)
-    .eq("refilled_by", completedBy);
+    .eq("confirmed_by", completedBy);
 
   if (confirmationError) {
     throw new Error(
@@ -47,13 +49,20 @@ export async function loadMultiMachineEmailItems(
     );
   }
 
-  const machineById = new Map((machines ?? []).map((machine) => [machine.id, machine]));
-  const confirmationById = new Map<string, NonNullable<typeof confirmations>[number]>();
+  const machineById = new Map(
+    (machines ?? []).map((machine) => [machine.id, machine]),
+  );
+
+  const confirmationById = new Map<
+    string,
+    NonNullable<typeof confirmations>[number]
+  >();
 
   for (const confirmation of confirmations ?? []) {
     if (confirmationById.has(confirmation.machine_id)) {
       throw new Error("Duplicate machine confirmations found.");
     }
+
     confirmationById.set(confirmation.machine_id, confirmation);
   }
 
@@ -65,7 +74,11 @@ export async function loadMultiMachineEmailItems(
     const machine = machineById.get(assignment.machine_id);
     const confirmation = confirmationById.get(assignment.machine_id);
 
-    if (!machine || machine.client_id !== clientId || !confirmation?.confirmed_at) {
+    if (
+      !machine ||
+      machine.client_id !== clientId ||
+      !confirmation?.confirmed_at
+    ) {
       throw new Error("Assigned machine or confirmation is missing.");
     }
 

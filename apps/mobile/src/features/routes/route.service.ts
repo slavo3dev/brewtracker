@@ -87,7 +87,7 @@ const multiMachineSupabase =
   supabase as unknown as SupabaseClient<DatabaseWithStopMachines>;
 
 export type LoadTodayRouteResult = {
-  route: TodayRoute | null;
+  routes: TodayRoute[];
   source: RouteDataSource;
   syncedAt: string | null;
   warningMessage: string | null;
@@ -129,7 +129,7 @@ async function fetchTodayRouteRows(
     .select("id, warehouse_id, route_date, status, notes, created_at")
     .eq("driver_id", userId)
     .eq("route_date", routeDate)
-    .in("status", ["draft", "scheduled", "in_progress"])
+    .in("status", ["draft", "scheduled", "in_progress", "completed"])
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -444,52 +444,66 @@ async function fetchTodayRouteFromNetwork(
   userId: string,
   routeDate: string,
 ): Promise<TodayRouteSnapshot> {
-  const selectedRoute = await selectTodayRoute(userId, routeDate);
+  const routeRows = await fetchTodayRouteRows(userId, routeDate);
 
-  if (!selectedRoute) {
-    const emptySnapshot: TodayRouteSnapshot = {
-      userId,
-      routeDate,
-      route: null,
-      syncedAt: new Date().toISOString(),
-    };
+  const routeStops = await Promise.all(
+    routeRows.map(async (routeRow) => ({
+      routeRow,
+      stops: await fetchRouteStops(routeRow.id),
+    })),
+  );
 
-    await saveTodayRouteSnapshot(emptySnapshot);
+  const allStops = routeStops.flatMap(({ stops }) => stops);
 
-    return emptySnapshot;
-  }
+  const clientIds = removeDuplicates(allStops.map((stop) => stop.client_id));
 
-  const { routeRow, stops } = selectedRoute;
-
-  const warehouse = await fetchWarehouse(routeRow.warehouse_id);
-
-  const clientIds = removeDuplicates(stops.map((stop) => stop.client_id));
-
-  const stopMachines = await fetchStopMachines(stops.map((stop) => stop.id));
+  const stopMachines = await fetchStopMachines(allStops.map((stop) => stop.id));
 
   const machineIds = removeDuplicates([
-    ...stops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
+    ...allStops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
     ...stopMachines.map((assignment) => assignment.machine_id),
   ]);
 
-  const [clients, machines] = await Promise.all([
+  const warehouseIds = removeDuplicates(
+    routeRows.flatMap((route) =>
+      route.warehouse_id ? [route.warehouse_id] : [],
+    ),
+  );
+
+  const [clients, machines, warehouses] = await Promise.all([
     fetchClients(clientIds),
     fetchMachines(machineIds),
+    Promise.all(warehouseIds.map((warehouseId) => fetchWarehouse(warehouseId))),
   ]);
 
-  const route: TodayRoute = {
+  const warehouseById = new Map(
+    warehouses
+      .filter((warehouse): warehouse is WarehouseRow => warehouse !== null)
+      .map((warehouse) => [warehouse.id, warehouse]),
+  );
+
+  const routes: TodayRoute[] = routeStops.map(({ routeRow, stops }) => ({
     id: routeRow.id,
     routeDate: routeRow.route_date,
     status: routeRow.status,
     notes: routeRow.notes,
-    warehouse,
-    stops: buildTodayRouteStops(stops, clients, machines, stopMachines),
-  };
+    warehouse: routeRow.warehouse_id
+      ? (warehouseById.get(routeRow.warehouse_id) ?? null)
+      : null,
+    stops: buildTodayRouteStops(
+      stops,
+      clients,
+      machines,
+      stopMachines.filter((assignment) =>
+        stops.some((stop) => stop.id === assignment.stop_id),
+      ),
+    ),
+  }));
 
   const snapshot: TodayRouteSnapshot = {
     userId,
     routeDate,
-    route,
+    routes,
     syncedAt: new Date().toISOString(),
   };
 
@@ -506,7 +520,7 @@ async function loadRouteWithCacheFallback(
     const snapshot = await fetchTodayRouteFromNetwork(userId, routeDate);
 
     return {
-      route: snapshot.route,
+      routes: snapshot.routes,
       source: "network",
       syncedAt: snapshot.syncedAt,
       warningMessage: null,
@@ -524,11 +538,11 @@ async function loadRouteWithCacheFallback(
     }
 
     return {
-      route: cachedSnapshot.route,
+      routes: cachedSnapshot.routes,
       source: "cache",
       syncedAt: cachedSnapshot.syncedAt,
       warningMessage:
-        "You're offline. Showing the last saved version of today's route.",
+        "You're offline. Showing the last saved version of today's routes.",
     };
   }
 }

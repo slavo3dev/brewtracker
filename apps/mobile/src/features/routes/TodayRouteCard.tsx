@@ -13,7 +13,7 @@ import type {
 } from "./route.types";
 
 type Props = {
-  route: TodayRoute | null;
+  routes: TodayRoute[];
   source: RouteDataSource;
   syncedAt: string | null;
   loading: boolean;
@@ -134,7 +134,7 @@ function StopRow({
 }
 
 export default function TodayRouteCard({
-  route,
+  routes,
   source,
   syncedAt,
   loading,
@@ -150,15 +150,13 @@ export default function TodayRouteCard({
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.title}>Today&apos;s Route</Text>
+          <Text style={styles.title}>Today's Routes</Text>
 
-          {route?.warehouse ? (
-            <Text style={styles.subtitle}>
-              Starts at {route.warehouse.name}
-            </Text>
-          ) : (
-            <Text style={styles.subtitle}>Your assigned stops for today</Text>
-          )}
+          <Text style={styles.subtitle}>
+            {routes.length} routes ·{" "}
+            {routes.reduce((total, route) => total + route.stops.length, 0)}{" "}
+            stops
+          </Text>
         </View>
 
         <Pressable
@@ -201,43 +199,70 @@ export default function TodayRouteCard({
         </View>
       ) : null}
 
-      {!loading && !errorMessage && route === null ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>No route assigned today</Text>
+      {/* Keep error handling */}
+      {!loading && errorMessage ? (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorText}>{errorMessage}</Text>
 
+          <Pressable onPress={onRefresh}>
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Keep offline warning */}
+      {!loading && !errorMessage && warningMessage ? (
+        <View style={styles.warningCard}>
+          <Text style={styles.warningText}>{warningMessage}</Text>
+        </View>
+      ) : null}
+
+      {/* NEW: No routes */}
+      {!loading && !errorMessage && routes.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>No routes assigned today</Text>
           <Text style={styles.emptyText}>
-            Contact your manager if you expect to have scheduled stops.
+            Contact your manager if you expect scheduled stops.
           </Text>
         </View>
       ) : null}
 
-      {!loading && !errorMessage && route && route.stops.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>No stops added yet</Text>
+      {/* NEW: Display all routes */}
+      {!loading && !errorMessage
+        ? routes.map((route, index) => (
+            <View key={route.id} style={styles.routeSection}>
+              <Text style={styles.routeSectionTitle}>
+                Route {index + 1} · {route.stops.length} stops
+              </Text>
 
-          <Text style={styles.emptyText}>
-            Your route exists, but no service stops have been added.
-          </Text>
-        </View>
-      ) : null}
+              {route.warehouse ? (
+                <Text style={styles.subtitle}>
+                  Starts at {route.warehouse.name}
+                </Text>
+              ) : null}
 
-      {!loading && !errorMessage && route?.stops.length ? (
-        <View style={styles.stops}>
-          {route.stops.map((stop) => (
-            <StopRow
-              key={stop.id}
-              stop={stop}
-              onPress={
-                onStopPress
-                  ? () => {
-                      onStopPress(route.id, stop);
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </View>
-      ) : null}
+              {route.stops.length === 0 ? (
+                <Text style={styles.emptyText}>
+                  No stops assigned to this route.
+                </Text>
+              ) : (
+                <View style={styles.stops}>
+                  {route.stops.map((stop) => (
+                    <StopRow
+                      key={stop.id}
+                      stop={stop}
+                      onPress={
+                        onStopPress
+                          ? () => onStopPress(route.id, stop)
+                          : undefined
+                      }
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          ))
+        : null}
 
       {!loading && source ? (
         <View style={styles.syncFooter}>
@@ -447,5 +472,19 @@ const styles = StyleSheet.create({
   syncText: {
     color: "#a89c8f",
     fontSize: 11,
+  },
+  routeSection: {
+    borderTopColor: "#efe6d8",
+    borderTopWidth: 1,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+
+  routeSectionTitle: {
+    color: "#2e1d12",
+    fontSize: 15,
+    fontWeight: "700",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
 });

@@ -4,24 +4,18 @@ type Props = {
   movement: InventoryMovement;
 };
 
-export function InventoryMovementCard({
-  movement,
-}: Props) {
+export function InventoryMovementCard({ movement }: Props) {
   return (
     <article className="rounded-2xl border border-latte-200 bg-crema-0 p-5 shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-espresso-950">
-              {formatMovementType(
-                movement.movement_type,
-              )}
+              {formatMovementType(movement.movement_type)}
             </h3>
 
             <span className="rounded-full bg-latte-100 px-3 py-1 text-xs font-medium text-espresso-800">
-              {formatQuantity(
-                movement.normalized_quantity,
-              )}{" "}
+              {formatQuantity(movement.normalized_quantity)}{" "}
               {formatUnit(
                 movement.normalized_unit,
                 movement.normalized_quantity,
@@ -30,12 +24,9 @@ export function InventoryMovementCard({
           </div>
 
           <p className="mt-1 text-sm text-steam-400">
-            {movement.product?.name ??
-              "Unknown product"}
+            {movement.product?.name ?? "Unknown product"}
 
-            {movement.product?.sku
-              ? ` · ${movement.product.sku}`
-              : ""}
+            {movement.product?.sku ? ` · ${movement.product.sku}` : ""}
           </p>
         </div>
 
@@ -48,27 +39,17 @@ export function InventoryMovementCard({
       </div>
 
       <div className="mt-5 grid gap-4 border-t border-latte-200 pt-5 md:grid-cols-[1fr_auto_1fr] md:items-center">
-        <Location
-          label="From"
-          location={movement.from_location}
-        />
+        <Location label="From" location={movement.from_location} />
 
-        <div className="hidden text-steam-400 md:block">
-          →
-        </div>
+        <div className="hidden text-steam-400 md:block">→</div>
 
-        <Location
-          label="To"
-          location={movement.to_location}
-        />
+        <Location label="To" location={movement.to_location} />
       </div>
 
       <div className="mt-5 grid gap-4 border-t border-latte-200 pt-5 sm:grid-cols-2 lg:grid-cols-4">
         <Detail
           label="Normalized quantity"
-          value={`${formatQuantity(
-            movement.normalized_quantity,
-          )} ${formatUnit(
+          value={`${formatQuantity(movement.normalized_quantity)} ${formatUnit(
             movement.normalized_unit,
             movement.normalized_quantity,
           )}`}
@@ -89,33 +70,21 @@ export function InventoryMovementCard({
 
         <Detail
           label="Recorded by"
-          value={
-            movement.recorded_by_user?.full_name ??
-            "Unknown user"
-          }
+          value={movement.recorded_by_user?.full_name ?? "Unknown user"}
         />
       </div>
 
-      {(movement.source_visit_id ||
-        movement.machine) && (
+      {(movement.source_visit_id || movement.machine) && (
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-steam-400">
           {movement.machine && (
             <span>
-              Machine:{" "}
-              {movement.machine.serial_number ??
-                movement.machine.name}
+              Machine: {movement.machine.serial_number ?? movement.machine.name}
             </span>
           )}
 
           {movement.source_visit_id && (
-            <span
-              title={movement.source_visit_id}
-              className="font-mono"
-            >
-              Visit:{" "}
-              {shortenId(
-                movement.source_visit_id,
-              )}
+            <span title={movement.source_visit_id} className="font-mono">
+              Visit: {shortenId(movement.source_visit_id)}
             </span>
           )}
         </div>
@@ -143,45 +112,31 @@ function Location({
 
       {location && (
         <p className="mt-0.5 text-xs text-steam-400">
-          {formatLocationType(
-            location.location_type,
-          )}
+          {formatLocationType(location.location_type)}
         </p>
       )}
     </div>
   );
 }
 
-function Detail({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-xs font-medium uppercase tracking-wide text-steam-400">
         {label}
       </p>
 
-      <p className="mt-1 text-sm font-medium text-espresso-950">
-        {value}
-      </p>
+      <p className="mt-1 text-sm font-medium text-espresso-950">{value}</p>
     </div>
   );
 }
 
-function formatEnteredQuantity(
-  movement: InventoryMovement,
-) {
+function formatEnteredQuantity(movement: InventoryMovement) {
   const parts: string[] = [];
 
   if (movement.entered_issue_quantity > 0) {
     parts.push(
-      `${formatQuantity(
-        movement.entered_issue_quantity,
-      )} ${formatUnit(
+      `${formatQuantity(movement.entered_issue_quantity)} ${formatUnit(
         movement.issue_unit_snapshot,
         movement.entered_issue_quantity,
       )}`,
@@ -190,9 +145,7 @@ function formatEnteredQuantity(
 
   if (movement.entered_loose_quantity > 0) {
     parts.push(
-      `${formatQuantity(
-        movement.entered_loose_quantity,
-      )} ${formatUnit(
+      `${formatQuantity(movement.entered_loose_quantity)} ${formatUnit(
         movement.base_unit_snapshot,
         movement.entered_loose_quantity,
       )}`,
@@ -201,39 +154,26 @@ function formatEnteredQuantity(
 
   return parts.length > 0
     ? parts.join(" + ")
-    : `${formatQuantity(
-  movement.normalized_quantity,
-      )} ${formatUnit(
+    : `${formatQuantity(movement.normalized_quantity)} ${formatUnit(
         movement.normalized_unit,
         movement.normalized_quantity,
       )}`;
 }
 
-function getLocationLabel(
-  location: InventoryMovement["from_location"],
-) {
+function getLocationLabel(location: InventoryMovement["from_location"]) {
   if (!location) {
     return "External";
   }
 
   switch (location.location_type) {
     case "warehouse":
-      return (
-        location.warehouse?.name ??
-        "Warehouse"
-      );
+      return location.warehouse?.name ?? "Warehouse";
 
     case "driver":
-      return (
-        location.driver?.full_name ??
-        "Driver / Van"
-      );
+      return location.driver?.full_name ?? "Driver / Van";
 
     case "client_reserve":
-      return (
-        location.client?.name ??
-        "Client Reserve"
-      );
+      return location.client?.name ?? "Client Reserve";
 
     case "machine":
       return (
@@ -272,9 +212,6 @@ function formatMovementType(type: string) {
     case "client_delivery":
       return "Client Delivery";
 
-    case "machine_refill":
-      return "Machine Refill";
-
     case "warehouse_return":
       return "Warehouse Return";
 
@@ -307,10 +244,7 @@ function shortenId(value: string) {
   return `${value.slice(0, 18)}…`;
 }
 
-function formatUnit(
-  unit: string,
-  quantity: number,
-) {
+function formatUnit(unit: string, quantity: number) {
   if (quantity === 1) {
     return unit;
   }

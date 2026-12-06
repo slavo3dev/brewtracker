@@ -21,6 +21,7 @@ export type Database = {
           id: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           google_review_url?: string | null
@@ -48,6 +49,7 @@ export type Database = {
           stop_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           confirmed_at: string
@@ -129,6 +131,7 @@ export type Database = {
           reserve_before_quantity: number
           units_per_issue_unit_snapshot: number
         }
+        ComputedFields: never
         Insert: {
           actual_quantity: number
           base_unit_snapshot: string
@@ -201,6 +204,7 @@ export type Database = {
           product_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -255,6 +259,7 @@ export type Database = {
           snapshot_id: string
           units_per_issue_unit_snapshot: number
         }
+        ComputedFields: never
         Insert: {
           base_unit_snapshot: string
           created_at?: string
@@ -312,6 +317,7 @@ export type Database = {
           stage: Database["public"]["Enums"]["client_reserve_snapshot_stage"]
           stop_id: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -383,6 +389,7 @@ export type Database = {
           service_email: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           business_type?: Database["public"]["Enums"]["inventory_business_type"]
@@ -428,6 +435,7 @@ export type Database = {
           quantity: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           audit_id: string
           created_at?: string
@@ -473,6 +481,7 @@ export type Database = {
           stop_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           counted_at: string
@@ -536,6 +545,7 @@ export type Database = {
           machine_id: string | null
           warehouse_id: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
           created_at?: string
@@ -607,6 +617,7 @@ export type Database = {
           to_location_id: string | null
           units_per_issue_unit_snapshot: number
         }
+        ComputedFields: never
         Insert: {
           base_unit_snapshot: string
           created_at?: string
@@ -700,6 +711,7 @@ export type Database = {
           created_at: string
           product_id: string
         }
+        ComputedFields: never
         Insert: {
           business_type: Database["public"]["Enums"]["inventory_business_type"]
           created_at?: string
@@ -738,6 +750,7 @@ export type Database = {
           units_per_issue_unit: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           allows_loose_units?: boolean
           allows_partial_base_unit?: boolean
@@ -790,6 +803,7 @@ export type Database = {
           units_per_issue_unit_snapshot: number
           variance_quantity: number | null
         }
+        ComputedFields: never
         Insert: {
           base_unit_snapshot: string
           created_at?: string
@@ -803,7 +817,7 @@ export type Database = {
           reason?: string | null
           reconciliation_id: string
           units_per_issue_unit_snapshot: number
-          variance_quantity?: number | null
+          variance_quantity?: never
         }
         Update: {
           base_unit_snapshot?: string
@@ -818,7 +832,7 @@ export type Database = {
           reason?: string | null
           reconciliation_id?: string
           units_per_issue_unit_snapshot?: number
-          variance_quantity?: number | null
+          variance_quantity?: never
         }
         Relationships: [
           {
@@ -851,6 +865,7 @@ export type Database = {
           status: Database["public"]["Enums"]["inventory_reconciliation_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           confirmed_at?: string | null
           confirmed_by?: string | null
@@ -922,6 +937,7 @@ export type Database = {
           restock_drop_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actual_quantity: number
           counted_quantity: number
@@ -978,6 +994,7 @@ export type Database = {
           stop_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           audit_id: string
           client_id: string
@@ -1053,6 +1070,7 @@ export type Database = {
           route_id: string | null
           speed_meters_per_second: number | null
         }
+        ComputedFields: never
         Insert: {
           accuracy_meters?: number | null
           created_at?: string
@@ -1107,6 +1125,7 @@ export type Database = {
           service_stop_id: string | null
           source_visit_id: string
         }
+        ComputedFields: never
         Insert: {
           archive_total: number
           created_at?: string
@@ -1155,146 +1174,68 @@ export type Database = {
           },
         ]
       }
-      machine_refill_items: {
-        Row: {
-          actual_quantity: number
-          base_unit_snapshot: string
-          created_at: string
-          entered_issue_quantity: number
-          entered_loose_quantity: number
-          id: string
-          issue_unit_snapshot: string
-          machine_refill_id: string
-          movement_id: string | null
-          normalized_unit: string
-          package_description_snapshot: string | null
-          product_id: string
-          units_per_issue_unit_snapshot: number
-          zero_reason: string | null
-          zero_reason_note: string | null
-        }
-        Insert: {
-          actual_quantity: number
-          base_unit_snapshot: string
-          created_at?: string
-          entered_issue_quantity?: number
-          entered_loose_quantity?: number
-          id?: string
-          issue_unit_snapshot: string
-          machine_refill_id: string
-          movement_id?: string | null
-          normalized_unit: string
-          package_description_snapshot?: string | null
-          product_id: string
-          units_per_issue_unit_snapshot: number
-          zero_reason?: string | null
-          zero_reason_note?: string | null
-        }
-        Update: {
-          actual_quantity?: number
-          base_unit_snapshot?: string
-          created_at?: string
-          entered_issue_quantity?: number
-          entered_loose_quantity?: number
-          id?: string
-          issue_unit_snapshot?: string
-          machine_refill_id?: string
-          movement_id?: string | null
-          normalized_unit?: string
-          package_description_snapshot?: string | null
-          product_id?: string
-          units_per_issue_unit_snapshot?: number
-          zero_reason?: string | null
-          zero_reason_note?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "machine_refill_items_machine_refill_id_fkey"
-            columns: ["machine_refill_id"]
-            isOneToOne: false
-            referencedRelation: "machine_refills"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "machine_refill_items_movement_id_fkey"
-            columns: ["movement_id"]
-            isOneToOne: false
-            referencedRelation: "inventory_movements"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "machine_refill_items_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "inventory_products"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      machine_refills: {
+      machine_service_confirmations: {
         Row: {
           client_id: string
           confirmed_at: string
+          confirmed_by: string
           created_at: string
           id: string
           machine_id: string
-          outcome: string | null
+          outcome: string
           reason: string | null
-          refilled_by: string
           source_visit_id: string
           stop_id: string
-          updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           confirmed_at: string
+          confirmed_by: string
           created_at?: string
           id?: string
           machine_id: string
-          outcome?: string | null
+          outcome: string
           reason?: string | null
-          refilled_by: string
           source_visit_id: string
           stop_id: string
-          updated_at?: string
         }
         Update: {
           client_id?: string
           confirmed_at?: string
+          confirmed_by?: string
           created_at?: string
           id?: string
           machine_id?: string
-          outcome?: string | null
+          outcome?: string
           reason?: string | null
-          refilled_by?: string
           source_visit_id?: string
           stop_id?: string
-          updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "machine_refills_client_id_fkey"
+            foreignKeyName: "machine_service_confirmations_client_id_fkey"
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "machine_refills_machine_id_fkey"
+            foreignKeyName: "machine_service_confirmations_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_service_confirmations_machine_id_fkey"
             columns: ["machine_id"]
             isOneToOne: false
             referencedRelation: "machines"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "machine_refills_refilled_by_fkey"
-            columns: ["refilled_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "machine_refills_stop_id_fkey"
+            foreignKeyName: "machine_service_confirmations_stop_id_fkey"
             columns: ["stop_id"]
             isOneToOne: false
             referencedRelation: "stops"
@@ -1316,6 +1257,7 @@ export type Database = {
           status: Database["public"]["Enums"]["machine_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -1364,6 +1306,7 @@ export type Database = {
           route_template_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1419,6 +1362,7 @@ export type Database = {
           route_template_stop_exception_id: string
           sequence_number: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           drink_count_required?: boolean
@@ -1469,6 +1413,7 @@ export type Database = {
           scheduled_start_time: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
           created_at?: string
@@ -1548,6 +1493,7 @@ export type Database = {
           route_template_stop_id: string
           sequence_number: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           drink_count_required?: boolean
@@ -1595,6 +1541,7 @@ export type Database = {
           sequence_number: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -1664,6 +1611,7 @@ export type Database = {
           warehouse_id: string
           wednesday: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1737,6 +1685,7 @@ export type Database = {
           updated_at: string
           warehouse_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1805,6 +1754,7 @@ export type Database = {
           storage_path: string
           uploaded_by: string
         }
+        ComputedFields: never
         Insert: {
           captured_at: string
           created_at?: string
@@ -1866,6 +1816,7 @@ export type Database = {
           storage_path: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -1939,10 +1890,11 @@ export type Database = {
           notification_status: string
           source_visit_id: string
           stop_id: string
-          summary: Json
+          summary: NonNullable<Json>
           survey_token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           closing_scanned_value?: string | null
@@ -1960,7 +1912,7 @@ export type Database = {
           notification_status?: string
           source_visit_id: string
           stop_id: string
-          summary?: Json
+          summary?: NonNullable<Json>
           survey_token?: string
           updated_at?: string
         }
@@ -1981,7 +1933,7 @@ export type Database = {
           notification_status?: string
           source_visit_id?: string
           stop_id?: string
-          summary?: Json
+          summary?: NonNullable<Json>
           survey_token?: string
           updated_at?: string
         }
@@ -2023,6 +1975,7 @@ export type Database = {
           submitted_at: string
           summary_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           rating: number
@@ -2054,6 +2007,7 @@ export type Database = {
           sequence_number: number
           stop_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           drink_count_required?: boolean
@@ -2102,9 +2056,11 @@ export type Database = {
           scheduled_start_at: string | null
           sequence_number: number
           skipped_reason: string | null
+          source_route_template_stop_id: string | null
           status: Database["public"]["Enums"]["stop_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           arrived_at?: string | null
           client_id: string
@@ -2119,6 +2075,7 @@ export type Database = {
           scheduled_start_at?: string | null
           sequence_number: number
           skipped_reason?: string | null
+          source_route_template_stop_id?: string | null
           status?: Database["public"]["Enums"]["stop_status"]
           updated_at?: string
         }
@@ -2136,6 +2093,7 @@ export type Database = {
           scheduled_start_at?: string | null
           sequence_number?: number
           skipped_reason?: string | null
+          source_route_template_stop_id?: string | null
           status?: Database["public"]["Enums"]["stop_status"]
           updated_at?: string
         }
@@ -2161,6 +2119,13 @@ export type Database = {
             referencedRelation: "routes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "stops_source_route_template_stop_id_fkey"
+            columns: ["source_route_template_stop_id"]
+            isOneToOne: false
+            referencedRelation: "route_template_stops"
+            referencedColumns: ["id"]
+          },
         ]
       }
       technical_tickets: {
@@ -2179,6 +2144,7 @@ export type Database = {
           stop_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           client_id: string
@@ -2277,6 +2243,7 @@ export type Database = {
           updated_at: string
           warehouse_id: string | null
         }
+        ComputedFields: never
         Insert: {
           auto_close_reason?: string | null
           auto_closed_at?: string | null
@@ -2393,6 +2360,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -2432,6 +2400,7 @@ export type Database = {
           region: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
@@ -2478,6 +2447,7 @@ export type Database = {
           route_status: Database["public"]["Enums"]["route_status"] | null
           speed_meters_per_second: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "location_pings_driver_id_fkey"
@@ -2662,9 +2632,9 @@ export type Database = {
         Args: { target_warehouse_id: string }
         Returns: boolean
       }
-      current_user_region: { Args: never; Returns: string }
+      current_user_region: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_role: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["app_role"]
       }
       delete_route_template: {
@@ -2714,10 +2684,10 @@ export type Database = {
         Args: { p_before: string; p_client_id: string; p_product_id: string }
         Returns: number
       }
-      is_ceo: { Args: never; Returns: boolean }
-      is_driver: { Args: never; Returns: boolean }
-      is_field_staff: { Args: never; Returns: boolean }
-      is_manager: { Args: never; Returns: boolean }
+      is_ceo: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_driver: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_field_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_manager: { Args: Record<PropertyKey, never>; Returns: boolean }
       lock_multi_machine_inventory_stop: {
         Args: { p_source_visit_id: string; p_stop_id: string }
         Returns: undefined
@@ -2777,7 +2747,7 @@ export type Database = {
         Args: {
           p_calculated_at: string
           p_client_id: string
-          p_machine_id: string | null
+          p_machine_id: string
           p_source_visit_id: string
           p_stop_id: string
         }
@@ -2819,28 +2789,6 @@ export type Database = {
       save_inventory_restock_drop: {
         Args: {
           p_audit_id: string
-          p_client_id: string
-          p_confirmed_at: string
-          p_items: Json
-          p_machine_id: string
-          p_source_visit_id: string
-          p_stop_id: string
-        }
-        Returns: string
-      }
-      save_machine_refill: {
-        Args: {
-          p_client_id: string
-          p_confirmed_at: string
-          p_items: Json
-          p_machine_id: string
-          p_source_visit_id: string
-          p_stop_id: string
-        }
-        Returns: string
-      }
-      save_machine_refill_legacy_impl: {
-        Args: {
           p_client_id: string
           p_confirmed_at: string
           p_items: Json
@@ -2919,10 +2867,6 @@ export type Database = {
       }
       warehouse_is_in_current_user_region: {
         Args: { target_warehouse_id: string }
-        Returns: boolean
-      }
-      was_machine_refilled: {
-        Args: { p_machine_refill_id: string }
         Returns: boolean
       }
     }
