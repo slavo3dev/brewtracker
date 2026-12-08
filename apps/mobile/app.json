@@ -2,7 +2,7 @@
   "expo": {
     "name": "BrewTracker Beta",
     "slug": "brewtracker",
-    "version": "1.0.1",
+    "version": "2.0.0",
     "orientation": "portrait",
     "ios": {
       "bundleIdentifier": "com.brewtracker.beta",
