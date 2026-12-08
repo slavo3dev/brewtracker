@@ -11,6 +11,7 @@ import type {
   TodayRouteSnapshot,
   TodayRouteStop,
 } from "./route.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 type RouteRow = Pick<
   Database["public"]["Tables"]["routes"]["Row"],
@@ -61,8 +62,32 @@ type MachineRow = Pick<
   | "last_service_at"
 >;
 
+// Temporary until Supabase database types are regenerated.
+type StopMachineRow = {
+  stop_id: string;
+  machine_id: string;
+  sequence_number: number;
+  drink_count_required: boolean;
+};
+
+type DatabaseWithStopMachines = Omit<Database, "public"> & {
+  public: Omit<Database["public"], "Tables"> & {
+    Tables: Database["public"]["Tables"] & {
+      stop_machines: {
+        Row: StopMachineRow;
+        Insert: StopMachineRow;
+        Update: Partial<StopMachineRow>;
+        Relationships: [];
+      };
+    };
+  };
+};
+
+const multiMachineSupabase =
+  supabase as unknown as SupabaseClient<DatabaseWithStopMachines>;
+
 export type LoadTodayRouteResult = {
-  route: TodayRoute | null;
+  routes: TodayRoute[];
   source: RouteDataSource;
   syncedAt: string | null;
   warningMessage: string | null;
@@ -104,7 +129,7 @@ async function fetchTodayRouteRows(
     .select("id, warehouse_id, route_date, status, notes, created_at")
     .eq("driver_id", userId)
     .eq("route_date", routeDate)
-    .in("status", ["draft", "scheduled", "in_progress"])
+    .in("status", ["draft", "scheduled", "in_progress", "completed"])
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -161,6 +186,24 @@ async function fetchRouteStops(routeId: string): Promise<StopRow[]> {
   }
 
   return data;
+}
+
+async function fetchStopMachines(stopIds: string[]): Promise<StopMachineRow[]> {
+  if (stopIds.length === 0) {
+    return [];
+  }
+
+  const { data, error } = await multiMachineSupabase
+    .from("stop_machines")
+    .select("stop_id, machine_id, sequence_number, drink_count_required")
+    .in("stop_id", stopIds)
+    .order("sequence_number", { ascending: true });
+
+  if (error) {
+    throw new Error(`Unable to load assigned stop machines: ${error.message}`);
+  }
+
+  return data ?? [];
 }
 
 function hasRemainingWork(stops: StopRow[]): boolean {
@@ -271,12 +314,21 @@ function buildTodayRouteStops(
   stops: StopRow[],
   clients: ClientRow[],
   machines: MachineRow[],
+  stopMachines: StopMachineRow[],
 ): TodayRouteStop[] {
   const clientsById = new Map(clients.map((client) => [client.id, client]));
 
   const machinesById = new Map(
     machines.map((machine) => [machine.id, machine]),
   );
+
+  const assignmentsByStopId = new Map<string, StopMachineRow[]>();
+
+  for (const assignment of stopMachines) {
+    const existing = assignmentsByStopId.get(assignment.stop_id) ?? [];
+    existing.push(assignment);
+    assignmentsByStopId.set(assignment.stop_id, existing);
+  }
 
   return stops.flatMap((stop) => {
     const client = clientsById.get(stop.client_id);
@@ -294,10 +346,62 @@ function buildTodayRouteStops(
       ? (machinesById.get(stop.machine_id) ?? null)
       : null;
 
+    const assignments = assignmentsByStopId.get(stop.id) ?? [];
+
+    const assignedMachines = assignments.map((assignment) => {
+      const assignedMachine = machinesById.get(assignment.machine_id);
+
+      if (!assignedMachine) {
+        throw new Error(
+          `Unable to resolve assigned machine ${assignment.machine_id} for stop ${stop.id}.`,
+        );
+      }
+
+      return {
+        machineId: assignment.machine_id,
+        sequenceNumber: assignment.sequence_number,
+        drinkCountRequired: assignment.drink_count_required,
+        machine: {
+          id: assignedMachine.id,
+          name: assignedMachine.name,
+          model: assignedMachine.model,
+          serialNumber: assignedMachine.serial_number,
+          qrCode: assignedMachine.qr_code,
+          status: assignedMachine.status,
+          installedAt: assignedMachine.installed_at,
+          lastServiceAt: assignedMachine.last_service_at,
+        },
+      };
+    });
+
+    const normalizedMachines =
+      assignedMachines.length > 0
+        ? assignedMachines
+        : machine
+          ? [
+              {
+                machineId: machine.id,
+                sequenceNumber: 1,
+                drinkCountRequired: stop.drink_count_required,
+                machine: {
+                  id: machine.id,
+                  name: machine.name,
+                  model: machine.model,
+                  serialNumber: machine.serial_number,
+                  qrCode: machine.qr_code,
+                  status: machine.status,
+                  installedAt: machine.installed_at,
+                  lastServiceAt: machine.last_service_at,
+                },
+              },
+            ]
+          : [];
+
     const routeStop: TodayRouteStop = {
       id: stop.id,
       clientId: stop.client_id,
       machineId: stop.machine_id,
+      machines: normalizedMachines,
       sequenceNumber: stop.sequence_number,
       status: stop.status,
       scheduledStartAt: stop.scheduled_start_at,
@@ -340,49 +444,66 @@ async function fetchTodayRouteFromNetwork(
   userId: string,
   routeDate: string,
 ): Promise<TodayRouteSnapshot> {
-  const selectedRoute = await selectTodayRoute(userId, routeDate);
+  const routeRows = await fetchTodayRouteRows(userId, routeDate);
 
-  if (!selectedRoute) {
-    const emptySnapshot: TodayRouteSnapshot = {
-      userId,
-      routeDate,
-      route: null,
-      syncedAt: new Date().toISOString(),
-    };
-
-    await saveTodayRouteSnapshot(emptySnapshot);
-
-    return emptySnapshot;
-  }
-
-  const { routeRow, stops } = selectedRoute;
-
-  const warehouse = await fetchWarehouse(routeRow.warehouse_id);
-
-  const clientIds = removeDuplicates(stops.map((stop) => stop.client_id));
-
-  const machineIds = removeDuplicates(
-    stops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
+  const routeStops = await Promise.all(
+    routeRows.map(async (routeRow) => ({
+      routeRow,
+      stops: await fetchRouteStops(routeRow.id),
+    })),
   );
 
-  const [clients, machines] = await Promise.all([
-    fetchClients(clientIds),
-    fetchMachines(machineIds),
+  const allStops = routeStops.flatMap(({ stops }) => stops);
+
+  const clientIds = removeDuplicates(allStops.map((stop) => stop.client_id));
+
+  const stopMachines = await fetchStopMachines(allStops.map((stop) => stop.id));
+
+  const machineIds = removeDuplicates([
+    ...allStops.flatMap((stop) => (stop.machine_id ? [stop.machine_id] : [])),
+    ...stopMachines.map((assignment) => assignment.machine_id),
   ]);
 
-  const route: TodayRoute = {
+  const warehouseIds = removeDuplicates(
+    routeRows.flatMap((route) =>
+      route.warehouse_id ? [route.warehouse_id] : [],
+    ),
+  );
+
+  const [clients, machines, warehouses] = await Promise.all([
+    fetchClients(clientIds),
+    fetchMachines(machineIds),
+    Promise.all(warehouseIds.map((warehouseId) => fetchWarehouse(warehouseId))),
+  ]);
+
+  const warehouseById = new Map(
+    warehouses
+      .filter((warehouse): warehouse is WarehouseRow => warehouse !== null)
+      .map((warehouse) => [warehouse.id, warehouse]),
+  );
+
+  const routes: TodayRoute[] = routeStops.map(({ routeRow, stops }) => ({
     id: routeRow.id,
     routeDate: routeRow.route_date,
     status: routeRow.status,
     notes: routeRow.notes,
-    warehouse,
-    stops: buildTodayRouteStops(stops, clients, machines),
-  };
+    warehouse: routeRow.warehouse_id
+      ? (warehouseById.get(routeRow.warehouse_id) ?? null)
+      : null,
+    stops: buildTodayRouteStops(
+      stops,
+      clients,
+      machines,
+      stopMachines.filter((assignment) =>
+        stops.some((stop) => stop.id === assignment.stop_id),
+      ),
+    ),
+  }));
 
   const snapshot: TodayRouteSnapshot = {
     userId,
     routeDate,
-    route,
+    routes,
     syncedAt: new Date().toISOString(),
   };
 
@@ -399,7 +520,7 @@ async function loadRouteWithCacheFallback(
     const snapshot = await fetchTodayRouteFromNetwork(userId, routeDate);
 
     return {
-      route: snapshot.route,
+      routes: snapshot.routes,
       source: "network",
       syncedAt: snapshot.syncedAt,
       warningMessage: null,
@@ -417,11 +538,11 @@ async function loadRouteWithCacheFallback(
     }
 
     return {
-      route: cachedSnapshot.route,
+      routes: cachedSnapshot.routes,
       source: "cache",
       syncedAt: cachedSnapshot.syncedAt,
       warningMessage:
-        "You're offline. Showing the last saved version of today's route.",
+        "You're offline. Showing the last saved version of today's routes.",
     };
   }
 }
@@ -449,6 +570,12 @@ export async function assertStopCanStartService(stopId: string): Promise<void> {
 
   if (error) {
     throw new Error(`Unable to verify service stop status: ${error.message}`);
+  }
+
+  if (data.status === "in_progress") {
+    throw new Error(
+      "This service stop is already in progress. Restore the existing visit instead of starting a new one.",
+    );
   }
 
   if (data.status === "completed") {

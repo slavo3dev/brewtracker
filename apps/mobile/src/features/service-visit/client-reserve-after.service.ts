@@ -4,7 +4,7 @@ type SaveClientReserveAfterServiceInput = {
   sourceVisitId: string;
   clientId: string;
   stopId: string;
-  machineId: string;
+  machineId: string | null;
   calculatedAt: string;
 };
 
@@ -21,7 +21,9 @@ export async function saveClientReserveAfterService({
       p_source_visit_id: sourceVisitId,
       p_client_id: clientId,
       p_stop_id: stopId,
-      p_machine_id: machineId,
+      // PostgreSQL accepts NULL for multi-machine stops.
+      // Supabase's generated RPC type does not represent this nullable argument.
+      p_machine_id: machineId as string,
       p_calculated_at: calculatedAt,
     },
   );

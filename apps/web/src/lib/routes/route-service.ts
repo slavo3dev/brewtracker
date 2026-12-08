@@ -13,7 +13,16 @@ export type RouteBuilderStop = StopRow & {
     ClientRow,
     "id" | "name" | "address" | "city" | "latitude" | "longitude"
   > | null;
-  machine: Pick<MachineRow, "id" | "name" | "serial_number"> | null;
+  stop_machines: Array<{
+    id: string;
+    machine_id: string;
+    sequence_number: number;
+    drink_count_required: boolean;
+    machine: Pick<
+      MachineRow,
+      "id" | "name" | "serial_number"
+    > | null;
+  }>;
 };
 
 export type RouteBuilderRoute = RouteRow & {
@@ -59,10 +68,16 @@ export async function getRouteBuilderData() {
               latitude,
               longitude
             ),
-            machine:machines (
+            stop_machines (
               id,
-              name,
-              serial_number
+              machine_id,
+              sequence_number,
+              drink_count_required,
+              machine:machines (
+                id,
+                name,
+                serial_number
+              )
             )
           )
         `,
@@ -119,43 +134,56 @@ export async function createRoute(input: {
   if (error) throw new Error(error.message);
 }
 
+export type RouteStopMachineInput = {
+  machineId: string;
+  drinkCountRequired: boolean;
+};
+
 export async function addRouteStop(input: {
   routeId: string;
   clientId: string;
-  machineId: string | null;
+  machines: RouteStopMachineInput[];
   scheduledStartAt: string | null;
   scheduledEndAt: string | null;
   notes: string | null;
-  drinkCountRequired: boolean;
 }) {
+  if (input.machines.length === 0) {
+    throw new Error("Select at least one machine.");
+  }
+
+  const machineIds = input.machines.map(
+    (machine) => machine.machineId,
+  );
+
+  if (
+    machineIds.some((machineId) => !machineId) ||
+    new Set(machineIds).size !== machineIds.length
+  ) {
+    throw new Error("Machine assignments must be unique and valid.");
+  }
+
   const supabase = createAdminClient();
 
-  const { data: existingStops, error: stopsError } = await supabase
-    .from("stops")
-    .select("sequence_number")
-    .eq("route_id", input.routeId)
-    .order("sequence_number", { ascending: false })
-    .limit(1);
+  const { error } = await supabase.rpc(
+    "create_multi_machine_route_stop",
+    {
+      p_route_id: input.routeId,
+      p_client_id: input.clientId,
+      p_machines: input.machines.map((machine) => ({
+        machine_id: machine.machineId,
+        drink_count_required: machine.drinkCountRequired,
+      })),
+      p_scheduled_start_at: input.scheduledStartAt ?? undefined,
+      p_scheduled_end_at: input.scheduledEndAt ?? undefined,
+      p_notes: input.notes ?? undefined,
+    },
+  );
 
-  if (stopsError) throw new Error(stopsError.message);
-
-  const nextSequence = existingStops?.[0]?.sequence_number
-    ? existingStops[0].sequence_number + 1
-    : 1;
-
-  const { error } = await supabase.from("stops").insert({
-    route_id: input.routeId,
-    client_id: input.clientId,
-    machine_id: input.machineId,
-    scheduled_start_at: input.scheduledStartAt,
-    scheduled_end_at: input.scheduledEndAt,
-    notes: input.notes,
-    sequence_number: nextSequence,
-    status: "pending",
-    drink_count_required: input.drinkCountRequired,
-  });
-
-  if (error) throw new Error(error.message);
+  if (error) {
+    throw new Error(
+      `Unable to add route stop: ${error.message}`,
+    );
+  }
 }
 
 export async function updateStopSequence(input: {
@@ -175,12 +203,58 @@ export async function updateStopSequence(input: {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Removes a stop and its machine assignments.
+ *
+ * INV-V3-05: stop_machines.stop_id is ON DELETE RESTRICT, so the
+ * assignments must go first — deleting only the stops row fails with
+ * a foreign-key error for every multi-machine stop.
+ *
+ * Both deletes are guarded by the same DB triggers (closed stops and
+ * cancelled routes are rejected by inv_v3_validate_stop_machine and
+ * inv_v3_guard_stop), so a failure normally happens on the first
+ * step. If the stop delete still fails afterwards, the assignments
+ * are restored so the stop never ends up without its machines.
+ *
+ * TODO(INV-V3-05): replace with a single-transaction
+ * remove_route_stop RPC once a migration can be applied.
+ */
 export async function deleteRouteStop(stopId: string) {
   const supabase = createAdminClient();
 
+  const { data: assignments, error: readError } = await supabase
+    .from("stop_machines")
+    .select("stop_id, machine_id, sequence_number, drink_count_required")
+    .eq("stop_id", stopId);
+
+  if (readError) throw new Error(readError.message);
+
+  if (assignments.length > 0) {
+    const { error: assignmentsError } = await supabase
+      .from("stop_machines")
+      .delete()
+      .eq("stop_id", stopId);
+
+    if (assignmentsError) throw new Error(assignmentsError.message);
+  }
+
   const { error } = await supabase.from("stops").delete().eq("id", stopId);
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (assignments.length > 0) {
+      const { error: restoreError } = await supabase
+        .from("stop_machines")
+        .insert(assignments);
+
+      if (restoreError) {
+        throw new Error(
+          `${error.message} (machine assignments could not be restored: ${restoreError.message})`,
+        );
+      }
+    }
+
+    throw new Error(error.message);
+  }
 }
 
 export async function cancelRoute(

@@ -124,6 +124,7 @@ export type BeforePhotoRecord = {
   databaseId: string | null;
   uploadStatus: BeforePhotoUploadStatus;
   uploadError: string | null;
+  uploadAttemptId?: string | null;
 
   capturedAt: string;
   uploadedAt: string | null;
@@ -141,6 +142,7 @@ export type UpdateBeforePhotoUploadInput = {
   databaseId?: string | null;
   uploadError?: string | null;
   uploadedAt?: string | null;
+  uploadAttemptId?: string | null;
 };
 
 export type MediaUploadStatus =
@@ -155,6 +157,7 @@ export type AfterPhotoRecord = {
   databaseId: string | null;
   uploadStatus: MediaUploadStatus;
   uploadError: string | null;
+  uploadAttemptId?: string | null;
   capturedAt: string;
   uploadedAt: string | null;
 };
@@ -174,6 +177,7 @@ export type UpdateMediaUploadInput = {
   databaseId?: string | null;
   uploadError?: string | null;
   uploadedAt?: string | null;
+  uploadAttemptId?: string | null;
 };
 
 export type ServiceSignatureRecord = {
@@ -266,7 +270,20 @@ export type InventoryAuditRecord = {
   databaseId: string | null;
   sourceVisitId: string;
   countedAt: string;
+
   items: InventoryAuditItemRecord[];
+
+  /**
+   * Product configuration captured when the audit was submitted.
+   *
+   * Preserves the original product list, packaging, and required
+   * settings if client assignments change before synchronization.
+   *
+   * If absent, the unified audit retry flow validates the saved
+   * quantities against the available product configuration.
+   */
+  configuredProducts?: ClientInventoryProduct[];
+
   syncStatus: InventoryAuditSyncStatus;
   syncError: string | null;
 };
@@ -325,89 +342,28 @@ export type RestockDropRecord = {
   syncError: string | null;
 };
 
-export type MachineRefillZeroReason =
-  | "refill_not_required"
-  | "product_unavailable"
-  | "machine_issue"
-  | "other";
-
-export type MachineRefillQuantityInput = {
-  productId: string;
-
-  issueQuantity: number;
-  looseQuantity: number;
-
-  /*
-   * Optional explanation when this product was
-   * not added to the machine.
-   *
-   * Must be null when actual quantity > 0.
-   */
-  zeroReason: MachineRefillZeroReason | null;
-
-  /*
-   * Used only when zeroReason === "other".
-   */
-  zeroReasonNote: string | null;
-};
+export type MachineServiceOutcome =
+  | "refilled"
+  | "not_needed"
+  | "unable_to_refill";
 
 export type CompleteMachineRefillInput = {
-  quantities: MachineRefillQuantityInput[];
-  configuredProducts: ClientInventoryProduct[];
-};
-
-export type MachineRefillItemRecord = {
-  productId: string;
-
-  sku: string | null;
-  name: string;
-
-  category: InventoryProductCategory;
-
-  unitLabel: string;
-
-  issueQuantity: number;
-  looseQuantity: number;
-
-  actualQuantity: number;
-  normalizedUnit: string;
-
-  /*
-   * Persisted reason for an explicit zero refill.
-   */
-  zeroReason: MachineRefillZeroReason | null;
-
-  zeroReasonNote: string | null;
+  outcome: MachineServiceOutcome;
+  reason: string | null;
 };
 
 export type MachineRefillSyncStatus = "pending_sync" | "synced" | "failed";
 
-export type MachineRefillRecord = {
+export type MachineServiceConfirmationRecord = {
+  recordType: "confirmation";
   databaseId: string | null;
-
   sourceVisitId: string;
-
   confirmedAt: string;
-
-  items: MachineRefillItemRecord[];
-
+  outcome: MachineServiceOutcome;
+  reason: string | null;
   syncStatus: MachineRefillSyncStatus;
-
   syncError: string | null;
 };
-
-/*
- * Machine-refilled is intentionally derived rather
- * than persisted as another source of truth.
- *
- * true  -> at least one product was added
- * false -> every product has quantity 0
- */
-export function wasMachineRefilled(
-  machineRefill: MachineRefillRecord | null,
-): boolean {
-  return machineRefill?.items.some((item) => item.actualQuantity > 0) ?? false;
-}
 
 export type CompleteMachineScanInput = {
   scannedValue: string;
@@ -445,10 +401,7 @@ export type ClientReserveAfterItemRecord = {
   normalizedUnit: string;
 };
 
-export type ClientReserveAfterSyncStatus =
-  | "pending_sync"
-  | "synced"
-  | "failed";
+export type ClientReserveAfterSyncStatus = "pending_sync" | "synced" | "failed";
 
 export type ClientReserveAfterRecord = {
   databaseId: string | null;
@@ -460,56 +413,6 @@ export type ClientReserveAfterRecord = {
 
   syncStatus: ClientReserveAfterSyncStatus;
   syncError: string | null;
-};
-
-export type ServiceVisit = {
-  id: string;
-  userId: string;
-  routeId: string;
-  stopId: string;
-  clientId: string;
-  machineId: string;
-
-  target: ServiceVisitTarget;
-  machineTarget: ServiceVisitMachineTarget;
-
-  status: ServiceVisitStatus;
-  currentStep: ServiceVisitStepId;
-
-  steps: ServiceVisitStepState[];
-
-  arrivalVerification: ArrivalVerification | null;
-  machineScanVerification: MachineScanVerification | null;
-  beforePhotos: BeforePhotoRecord[];
-  tasks: ServiceVisitTasks;
-
-  drinkCount: DrinkCountRecord | null;
-  inventoryAudit: InventoryAuditRecord | null;
-  restockDrop: RestockDropRecord | null;
-
-  machineRefill: MachineRefillRecord | null;
-  reserveAfter: ClientReserveAfterRecord | null;
-  afterService: AfterServiceRecord;
-  clientConfirmation: ClientConfirmationRecord;
-  summary: ServiceVisitSummaryRecord;
-
-  startedAt: string;
-  updatedAt: string;
-  completedAt: string | null;
-  cancelledAt: string | null;
-};
-
-export type StartServiceVisitInput = {
-  userId: string;
-  routeId: string;
-  stopId: string;
-  clientId: string;
-  machineId: string;
-
-  target: ServiceVisitTarget;
-  machineTarget: ServiceVisitMachineTarget;
-
-  tasks: ServiceVisitTasks;
 };
 
 export type CompleteArrivalInput = {

@@ -1,31 +1,55 @@
-import type { Database } from "@brewtracker/types";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { canReviewClockIns, type Database } from "@brewtracker/types";
+
+import { getCurrentUserProfile } from "@/lib/auth/get-current-user";
+import { createClient } from "@/lib/supabase/server";
 
 const TIME_ENTRY_SELFIES_BUCKET = "time-entry-selfies";
 
-async function createSelfieSignedUrl(
-  storagePath: string | null,
-): Promise<string | null> {
-  if (!storagePath) {
-    return null;
+async function requireReviewerContext() {
+  const reviewer = await getCurrentUserProfile();
+
+  if (!reviewer || !canReviewClockIns(reviewer)) {
+    throw new Error("You do not have permission to review clock-ins.");
   }
 
-  const supabase = createAdminClient();
+  if (
+    reviewer.role === "manager" &&
+    !reviewer.region?.trim()
+  ) {
+    throw new Error(
+      "Your manager account has no assigned region. Contact an administrator.",
+    );
+  }
+
+  const supabase = await createClient();
+
+  return { supabase, reviewer };
+}
+
+async function createSelfieSignedUrls(
+  storagePaths: string[],
+): Promise<Map<string, string | null>> {
+  if (storagePaths.length === 0) {
+    return new Map();
+  }
+
+  const supabase = await createClient();
 
   const { data, error } = await supabase.storage
     .from(TIME_ENTRY_SELFIES_BUCKET)
-    .createSignedUrl(storagePath, 60 * 10);
+    .createSignedUrls(storagePaths, 60 * 10);
 
   if (error) {
-    console.error("Unable to create clock-in selfie signed URL:", {
-      storagePath,
+    console.error("Unable to create clock-in selfie signed URLs:", {
       error: error.message,
     });
 
-    return null;
+    return new Map();
   }
 
-  return data.signedUrl;
+  return new Map(
+    data.map((result) => [result.path ?? "", result.signedUrl ?? null]),
+  );
 }
 
 export type TimeEntryReviewStatus =
@@ -72,7 +96,7 @@ export type TimeEntryListItem =
   };
 
 export async function getTimeEntryReviewQueue(): Promise<ReviewQueueItem[]> {
-  const supabase = createAdminClient();
+  const { supabase } = await requireReviewerContext();
 
   const { data, error } = await supabase
     .from("time_entries")
@@ -105,42 +129,74 @@ export async function getTimeEntryReviewQueue(): Promise<ReviewQueueItem[]> {
 
   const entries = data as Omit<ReviewQueueItem, "clock_in_selfie_signed_url">[];
 
+  const selfiePaths = [
+    ...new Set(
+      entries
+        .map((entry) => entry.clock_in_selfie_url)
+        .filter((path): path is string => !!path),
+    ),
+  ];
+
+  const signedUrlByPath = await createSelfieSignedUrls(selfiePaths);
+
   return Promise.all(
     entries.map(async (entry) => ({
       ...entry,
-      clock_in_selfie_signed_url: await createSelfieSignedUrl(
-        entry.clock_in_selfie_url,
-      ),
+      clock_in_selfie_signed_url: entry.clock_in_selfie_url
+        ? signedUrlByPath.get(entry.clock_in_selfie_url) ?? null
+        : null,
     })),
   );
 }
 
 export async function reviewTimeEntry(input: {
   timeEntryId: string;
-  reviewedBy: string;
   reviewStatus: TimeEntryReviewStatus;
   reviewNote: string | null;
 }) {
-  const supabase = createAdminClient();
+  const { supabase, reviewer } = await requireReviewerContext();
 
-  const { error } = await supabase
+  if (
+    input.reviewStatus !== "approved" &&
+    input.reviewStatus !== "flagged" &&
+    input.reviewStatus !== "rejected"
+  ) {
+    throw new Error("Invalid clock-in review action.");
+  }
+
+  const now = new Date().toISOString();
+
+  const { data, error } = await supabase
     .from("time_entries")
     .update({
       review_status: input.reviewStatus,
-      reviewed_by: input.reviewedBy,
-      reviewed_at: new Date().toISOString(),
+      reviewed_by: reviewer.id,
+      reviewed_at: now,
       review_note: input.reviewNote,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
-    .eq("id", input.timeEntryId);
+    .eq("id", input.timeEntryId)
+    .eq("review_status", "pending")
+    .select("id")
+    .maybeSingle();
 
   if (error) {
-    throw new Error(error.message);
+    console.error("Unable to review clock-in:", error);
+
+    throw new Error(
+      "Unable to review this clock-in. Refresh the page and try again.",
+    );
+  }
+
+  if (!data) {
+    throw new Error(
+      "This clock-in is unavailable, outside your permitted region, or has already been reviewed.",
+    );
   }
 }
 
 export async function getTimeEntries(): Promise<TimeEntryListItem[]> {
-  const supabase = createAdminClient();
+  const { supabase } = await requireReviewerContext();
 
   const { data, error } = await supabase
     .from("time_entries")
@@ -182,20 +238,31 @@ export async function getTimeEntries(): Promise<TimeEntryListItem[]> {
     "clock_in_selfie_signed_url"
   >[];
 
-  return Promise.all(
-    entries.map(async (entry) => ({
-      ...entry,
-      clock_in_selfie_signed_url: await createSelfieSignedUrl(
-        entry.clock_in_selfie_url,
-      ),
-    })),
-  );
+  // One batch request for every selfie path instead of one signed-url request per
+  // entry — this page shows the full, unpaginated history, and a per-row request was
+  // taking the whole page down as the number of selfie-bearing entries grew.
+  const selfiePaths = [
+    ...new Set(
+      entries
+        .map((entry) => entry.clock_in_selfie_url)
+        .filter((path): path is string => !!path),
+    ),
+  ];
+
+  const signedUrlByPath = await createSelfieSignedUrls(selfiePaths);
+
+  return entries.map((entry) => ({
+    ...entry,
+    clock_in_selfie_signed_url: entry.clock_in_selfie_url
+      ? signedUrlByPath.get(entry.clock_in_selfie_url) ?? null
+      : null,
+  }));
 }
 
 export async function autoCloseForgottenClockOuts(input: {
   reviewedBy: string;
 }): Promise<number> {
-  const supabase = createAdminClient();
+  const { supabase, reviewer } = await requireReviewerContext();
   const now = new Date().toISOString();
 
   const { data, error } = await supabase
@@ -207,7 +274,7 @@ export async function autoCloseForgottenClockOuts(input: {
       review_reason: "Forgotten clock-out auto-closed after shift end.",
       auto_closed_at: now,
       auto_close_reason: "Shift ended without driver clock-out.",
-      reviewed_by: input.reviewedBy,
+      reviewed_by: reviewer.id,
       updated_at: now,
     })
     .eq("status", "open")

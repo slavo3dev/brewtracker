@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -63,22 +63,59 @@ function getInventoryAuditErrorMessage(
   error: unknown,
   fallbackMessage: string,
 ): string {
+  const rawMessage =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : error !== null &&
+            typeof error === "object" &&
+            "message" in error &&
+            typeof error.message === "string"
+          ? error.message
+          : "";
+
+  const message = rawMessage.trim();
+
+  if (!message) {
+    return fallbackMessage;
+  }
+
+  const normalizedMessage = message.toLowerCase();
+
   if (
-    error instanceof Error &&
-    error.message.toLowerCase().includes("network request failed")
+    normalizedMessage.includes("network request failed") ||
+    normalizedMessage.includes("failed to fetch") ||
+    normalizedMessage.includes("networkerror") ||
+    normalizedMessage.includes("network error")
   ) {
     return "Unable to sync inventory audit. Check your connection and try again.";
   }
 
-  return error instanceof Error ? error.message : fallbackMessage;
+  if (normalizedMessage.includes("is not configured for this client")) {
+    return (
+      "A product in this inventory audit is no longer active " +
+      "or assigned to this client. Your recorded quantities " +
+      "have been saved. Contact your manager to resolve the " +
+      "product assignment, then retry synchronization."
+    );
+  }
+
+  return message;
 }
 
 export default function InventoryAuditStep() {
-  const { activeVisit, completeInventoryAudit } = useServiceVisit();
+  const { unifiedVisit, unifiedInventoryAudit } = useServiceVisit();
+
+  const visit = unifiedVisit;
+
+  const { completeInventoryAudit, retryInventoryAuditSync } =
+    unifiedInventoryAudit;
 
   const [products, setProducts] = useState<ClientInventoryProduct[]>([]);
 
   const [counts, setCounts] = useState<CountValues>({});
+  const restoredAuditKeyRef = useRef<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -89,7 +126,39 @@ export default function InventoryAuditStep() {
     Map<string, number | null>
   >(new Map());
 
-  const clientId = activeVisit?.clientId ?? null;
+  const clientId = visit?.clientId ?? null;
+
+  const savedAudit = visit?.inventoryAudit;
+
+  const hasUnfinishedAudit =
+    savedAudit != null &&
+    savedAudit.sourceVisitId === visit?.id &&
+    savedAudit.syncStatus !== "synced";
+
+  const savedAuditErrorMessage =
+    hasUnfinishedAudit && savedAudit?.syncStatus === "failed"
+      ? getInventoryAuditErrorMessage(
+          savedAudit.syncError,
+          "Unable to sync inventory audit. Check your connection and try again.",
+        )
+      : null;
+
+  const displayedErrorMessage =
+    errorMessage || (!submitting ? savedAuditErrorMessage : null);
+
+  const hasAuditWithoutConfiguration =
+    hasUnfinishedAudit && !savedAudit.configuredProducts?.length;
+
+  const configuredProductIds = new Set(
+    products.map((product) => product.productId),
+  );
+
+  const hasMissingSavedProducts =
+    hasUnfinishedAudit &&
+    savedAudit.items.some((item) => !configuredProductIds.has(item.productId));
+
+  const hasUnsafeAuditRecovery =
+    !hasAuditWithoutConfiguration && hasMissingSavedProducts;
 
   useEffect(() => {
     let cancelled = false;
@@ -100,7 +169,6 @@ export default function InventoryAuditStep() {
       }
 
       setLoading(true);
-      setErrorMessage(null);
 
       try {
         /*
@@ -108,7 +176,22 @@ export default function InventoryAuditStep() {
          * fallback, so they can still be loaded offline
          * after they have previously been cached.
          */
-        const result = await loadClientInventoryProducts(clientId);
+        const savedAudit = visit?.inventoryAudit;
+        const activeVisitId = visit?.id;
+
+        const hasUnfinishedAudit =
+          savedAudit != null &&
+          activeVisitId != null &&
+          savedAudit.sourceVisitId === activeVisitId &&
+          savedAudit.syncStatus !== "synced";
+
+        const savedConfiguration =
+          hasUnfinishedAudit && savedAudit.configuredProducts?.length
+            ? savedAudit.configuredProducts
+            : null;
+
+        const result =
+          savedConfiguration ?? (await loadClientInventoryProducts(clientId));
 
         if (cancelled) {
           return;
@@ -123,16 +206,8 @@ export default function InventoryAuditStep() {
          * This allows an unfinished Inventory Audit to
          * survive an offline retry or app restoration.
          */
-        const savedAudit = activeVisit?.inventoryAudit;
 
-        const activeVisitId = activeVisit?.id;
-
-        if (
-          savedAudit &&
-          activeVisitId &&
-          savedAudit.sourceVisitId === activeVisitId &&
-          savedAudit.syncStatus !== "synced"
-        ) {
+        if (hasUnfinishedAudit && savedAudit) {
           const restoredCounts = Object.fromEntries(
             savedAudit.items.map((item) => [
               item.productId,
@@ -144,9 +219,12 @@ export default function InventoryAuditStep() {
             ]),
           );
 
-          setCounts((current) =>
-            Object.keys(current).length > 0 ? current : restoredCounts,
-          );
+          const restorationKey = `${activeVisitId}:${savedAudit.countedAt}`;
+
+          if (restoredAuditKeyRef.current !== restorationKey) {
+            setCounts(restoredCounts);
+            restoredAuditKeyRef.current = restorationKey;
+          }
 
           /*
            * The previous balances used when this audit was
@@ -174,6 +252,9 @@ export default function InventoryAuditStep() {
          * Only a new audit needs the previous reserve
          * balances from the server.
          */
+        restoredAuditKeyRef.current = null;
+        setCounts({});
+
         const balances = await loadPreviousClientReserveBalances(
           clientId,
           result,
@@ -204,7 +285,7 @@ export default function InventoryAuditStep() {
     return () => {
       cancelled = true;
     };
-  }, [clientId, activeVisit?.id, activeVisit?.inventoryAudit]);
+  }, [clientId, visit?.id, visit?.inventoryAudit]);
 
   const groupedProducts = useMemo(() => {
     const groups = new Map<
@@ -222,7 +303,7 @@ export default function InventoryAuditStep() {
     return Array.from(groups.entries());
   }, [products]);
 
-  if (!activeVisit) {
+  if (!visit) {
     return null;
   }
 
@@ -284,15 +365,21 @@ export default function InventoryAuditStep() {
   const canSubmit =
     !loading &&
     !submitting &&
-    products.length > 0 &&
-    missingRequiredCount === 0 &&
-    !hasInvalidQuantity;
+    !hasUnsafeAuditRecovery &&
+    (hasUnfinishedAudit
+      ? savedAudit != null && savedAudit.items.length > 0
+      : products.length > 0 &&
+        missingRequiredCount === 0 &&
+        !hasInvalidQuantity);
 
   function updateCount(
     productId: string,
     field: "issueQuantity" | "looseQuantity",
     value: string,
   ): void {
+    if (hasUnfinishedAudit || submitting) {
+      return;
+    }
     const normalized =
       field === "issueQuantity"
         ? normalizeWholeQuantityInput(value)
@@ -331,7 +418,7 @@ export default function InventoryAuditStep() {
       return;
     }
 
-    if (missingRequiredCount > 0) {
+    if (!hasUnfinishedAudit && missingRequiredCount > 0) {
       setErrorMessage(
         `Enter a quantity for all ${missingRequiredCount} remaining required ${
           missingRequiredCount === 1 ? "product" : "products"
@@ -348,6 +435,11 @@ export default function InventoryAuditStep() {
     setErrorMessage(null);
 
     try {
+      if (hasUnfinishedAudit) {
+        await retryInventoryAuditSync();
+        return;
+      }
+
       await completeInventoryAudit({
         counts: answeredProducts.map((product) => {
           const count = counts[product.productId];
@@ -386,7 +478,7 @@ export default function InventoryAuditStep() {
       <View style={styles.clientCard}>
         <Text style={styles.clientLabel}>Location</Text>
 
-        <Text style={styles.clientName}>{activeVisit.target.clientName}</Text>
+        <Text style={styles.clientName}>{visit.target.clientName}</Text>
       </View>
 
       {products.length === 0 ? (
@@ -448,6 +540,7 @@ export default function InventoryAuditStep() {
                       placeholderTextColor="#a89c8f"
                       style={styles.compactQuantityInput}
                       value={count.issueQuantity}
+                      editable={!hasUnfinishedAudit && !submitting}
                     />
                   </View>
 
@@ -476,6 +569,7 @@ export default function InventoryAuditStep() {
                         placeholderTextColor="#a89c8f"
                         style={styles.compactQuantityInput}
                         value={count.looseQuantity}
+                        editable={!hasUnfinishedAudit && !submitting}
                       />
                     </View>
                   ) : null}
@@ -519,9 +613,41 @@ export default function InventoryAuditStep() {
         </Text>
       ) : null}
 
-      {errorMessage ? (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{errorMessage}</Text>
+      {hasUnfinishedAudit && !hasUnsafeAuditRecovery ? (
+        <View style={styles.warningCard}>
+          <Text style={styles.warningText}>
+            Your inventory quantities are saved locally and cannot be edited.
+            Synchronization is not complete. Check your connection and retry to
+            continue.
+          </Text>
+        </View>
+      ) : null}
+
+      {hasAuditWithoutConfiguration ? (
+        <View style={styles.warningCard}>
+          <Text style={styles.warningText}>
+            This unfinished inventory audit has no saved product configuration.
+            Your original quantities are preserved. Retry will verify that the
+            quantities match the available product packaging. If verification
+            fails, manager reconciliation will be required.
+          </Text>
+        </View>
+      ) : null}
+
+      {hasUnsafeAuditRecovery ? (
+        <View style={styles.warningCard}>
+          <Text style={styles.warningText}>
+            This unfinished inventory audit cannot be safely synchronized
+            because its original product configuration is unavailable or
+            incomplete. Your previously recorded quantities are preserved.
+            Contact your manager before retrying.
+          </Text>
+        </View>
+      ) : null}
+
+      {displayedErrorMessage ? (
+        <View style={styles.errorCard} accessibilityRole="alert">
+          <Text style={styles.errorText}>{displayedErrorMessage}</Text>
         </View>
       ) : null}
 
@@ -541,7 +667,9 @@ export default function InventoryAuditStep() {
           <ActivityIndicator color="#ffffff" />
         ) : (
           <Text style={styles.primaryButtonText}>
-            Save Reserve and Continue
+            {hasUnfinishedAudit
+              ? "Retry Inventory Synchronization"
+              : "Save Reserve and Continue"}
           </Text>
         )}
       </Pressable>

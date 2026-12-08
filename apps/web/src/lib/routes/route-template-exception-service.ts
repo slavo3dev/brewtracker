@@ -23,13 +23,17 @@ export type RouteTemplateException = ExceptionRow & {
 
 export type RouteTemplateStopException = StopExceptionRow & {
   client: Pick<ClientRow, "id" | "name"> | null;
-  machine: Pick<MachineRow, "id" | "serial_number"> | null;
-  routeTemplateStop:
-    | Pick<
-        RouteTemplateStopRow,
-        "id" | "sequence_number" | "client_id" | "machine_id"
-      >
-    | null;
+
+  stopMachines: {
+    machine_id: string;
+    drink_count_required: boolean;
+    machine: Pick<MachineRow, "id" | "name" | "serial_number"> | null;
+  }[];
+
+  routeTemplateStop: Pick<
+    RouteTemplateStopRow,
+    "id" | "sequence_number" | "client_id"
+  > | null;
 };
 
 export type SaveRouteTemplateExceptionInput = {
@@ -45,10 +49,10 @@ export type AddRouteStopExceptionInput = {
   routeTemplateId: string;
   exceptionDate: string;
   clientId: string;
-  machineId?: string | null;
+  machineIds: string[];
+  drinkCountMachineIds: string[];
   scheduledStartTime?: string | null;
   scheduledEndTime?: string | null;
-  drinkCountRequired?: boolean;
   notes?: string | null;
   createdBy?: string | null;
 };
@@ -104,15 +108,19 @@ export async function getRouteTemplateStopExceptions(
         id,
         name
       ),
-      machine:machines(
-        id,
-        serial_number
+      stopMachines:route_template_stop_exception_machines(
+        machine_id,
+        drink_count_required,
+        machine:machines(
+          id,
+          name,
+          serial_number
+        )
       ),
       routeTemplateStop:route_template_stops(
         id,
         sequence_number,
-        client_id,
-        machine_id
+        client_id
       )
     `,
     )
@@ -125,9 +133,7 @@ export async function getRouteTemplateStopExceptions(
     });
 
   if (error) {
-    throw new Error(
-      `Unable to load route stop exceptions: ${error.message}`,
-    );
+    throw new Error(`Unable to load route stop exceptions: ${error.message}`);
   }
 
   return (data ?? []) as RouteTemplateStopException[];
@@ -160,36 +166,53 @@ export async function saveRouteTemplateException(
 export async function addRouteStopException(
   input: AddRouteStopExceptionInput,
 ): Promise<string> {
+  if (input.machineIds.length === 0) {
+    throw new Error("Select at least one machine.");
+  }
+
+  const selectedMachineIds = new Set(input.machineIds);
+  const requiredDrinkCountIds = new Set(input.drinkCountMachineIds);
+
+  if (selectedMachineIds.size !== input.machineIds.length) {
+    throw new Error("Duplicate machine selections are not allowed.");
+  }
+
+  if (
+    requiredDrinkCountIds.size !== input.drinkCountMachineIds.length ||
+    input.drinkCountMachineIds.some(
+      (machineId) => !selectedMachineIds.has(machineId),
+    )
+  ) {
+    throw new Error("Invalid Drink Count machine selection.");
+  }
+
+  const machines = input.machineIds.map((machineId) => ({
+    machine_id: machineId,
+    drink_count_required: requiredDrinkCountIds.has(machineId),
+  }));
+
   const supabase = createAdminClient();
 
-  const { data, error } = await supabase.rpc("add_route_stop_exception", {
-    p_route_template_id: input.routeTemplateId,
-    p_exception_date: input.exceptionDate,
-    p_client_id: input.clientId,
-
-    p_machine_id: input.machineId || undefined,
-
-    p_scheduled_start_time:
-      input.scheduledStartTime?.trim() || undefined,
-
-    p_scheduled_end_time:
-      input.scheduledEndTime?.trim() || undefined,
-
-    p_drink_count_required: input.drinkCountRequired ?? false,
-
-    p_notes: input.notes?.trim() || undefined,
-
-    p_created_by: input.createdBy || undefined,
-  });
+  const { data, error } = await supabase.rpc(
+    "create_multi_machine_add_exception",
+    {
+      p_route_template_id: input.routeTemplateId,
+      p_exception_date: input.exceptionDate,
+      p_client_id: input.clientId,
+      p_machines: machines,
+      p_scheduled_start_time: input.scheduledStartTime?.trim() || undefined,
+      p_scheduled_end_time: input.scheduledEndTime?.trim() || undefined,
+      p_notes: input.notes?.trim() || undefined,
+      p_created_by: input.createdBy || undefined,
+    },
+  );
 
   if (error) {
-    throw new Error(`Unable to add route stop exception: ${error.message}`);
+    throw new Error(error.message);
   }
 
   if (!data) {
-    throw new Error(
-      "Unable to add route stop exception: no exception ID was returned.",
-    );
+    throw new Error("The database did not return an exception ID.");
   }
 
   return data;
@@ -211,9 +234,7 @@ export async function removeRouteStopException(
   });
 
   if (error) {
-    throw new Error(
-      `Unable to remove route stop exception: ${error.message}`,
-    );
+    throw new Error(`Unable to remove route stop exception: ${error.message}`);
   }
 
   if (!data) {
@@ -230,16 +251,11 @@ export async function deleteRouteTemplateException(
 ): Promise<void> {
   const supabase = createAdminClient();
 
-  const { error } = await supabase.rpc(
-    "remove_route_template_exception",
-    {
-      p_exception_id: exceptionId,
-    },
-  );
+  const { error } = await supabase.rpc("remove_route_template_exception", {
+    p_exception_id: exceptionId,
+  });
 
   if (error) {
-    throw new Error(
-      `Unable to remove route exception: ${error.message}`,
-    );
+    throw new Error(`Unable to remove route exception: ${error.message}`);
   }
 }

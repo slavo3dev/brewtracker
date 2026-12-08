@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,20 +13,20 @@ import { useAuth } from "../features/auth/AuthProvider";
 import TodayRouteCard from "../features/routes/TodayRouteCard";
 import type { TodayRouteStop } from "../features/routes/route.types";
 import { useTodayRoute } from "../features/routes/useTodayRoute";
-import {
-  clockOut,
-  getOpenTimeEntry,
-} from "../features/time-clock/time-clock.service";
+import { clockOut } from "../features/time-clock/time-clock.service";
+import { useOpenShift } from "../hooks/useOpenShift";
 import {
   hasCompletedClockInSelfie,
   requiresClockInSelfie,
   type TimeEntry,
 } from "../features/time-clock/time-clock.types";
 import { stopLocationTracking } from "../features/fleet/location-tracking.service";
+import { useServiceVisit } from "../features/service-visit/ServiceVisitProvider";
 
 type Props = {
   onClockInPress: () => void;
   onResumeSelfie: (timeEntryId: string) => void;
+  onResumeServiceVisit: () => void;
   refreshKey: number;
   onStopPress?: (routeId: string, stop: TodayRouteStop) => void;
 };
@@ -48,18 +48,38 @@ function isNetworkError(error: unknown): boolean {
 export default function HomeScreen({
   onClockInPress,
   onResumeSelfie,
+  onResumeServiceVisit,
   refreshKey,
   onStopPress,
 }: Props) {
-  const { profile, signOut } = useAuth();
+  const { profile, session, signOut } = useAuth();
 
-  const [openEntry, setOpenEntry] = useState<TimeEntry | null>(null);
-  const [loadingEntry, setLoadingEntry] = useState(true);
+  const { unifiedVisit, restoringVisit } = useServiceVisit();
+
+  const hasUnsyncedCompletion =
+    unifiedVisit?.status === "completed" &&
+    unifiedVisit.summary.syncStatus !== "synced";
+
+  const hasRecoverableVisit =
+    !restoringVisit &&
+    unifiedVisit !== null &&
+    (unifiedVisit.status === "in_progress" || hasUnsyncedCompletion);
+
+  const {
+    openEntry,
+    loadingEntry,
+    shiftKnown,
+    shiftStale,
+    shiftError,
+    refresh: loadOpenEntry,
+    markClockedOut,
+  } = useOpenShift(session?.user.id ?? null, refreshKey);
+
   const [clockingOut, setClockingOut] = useState(false);
   const [timeClockError, setTimeClockError] = useState<string | null>(null);
 
   const {
-    route,
+    routes,
     source,
     syncedAt,
     loading: loadingRoute,
@@ -68,32 +88,6 @@ export default function HomeScreen({
     warningMessage: routeWarning,
     refresh: refreshRoute,
   } = useTodayRoute(refreshKey);
-
-  const loadOpenEntry = useCallback(async (): Promise<void> => {
-    setLoadingEntry(true);
-    setTimeClockError(null);
-
-    try {
-      const entry = await getOpenTimeEntry();
-      setOpenEntry(entry);
-    } catch (error) {
-      if (isNetworkError(error)) {
-        return;
-      }
-
-      setTimeClockError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load your current shift.",
-      );
-    } finally {
-      setLoadingEntry(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadOpenEntry();
-  }, [loadOpenEntry, refreshKey]);
 
   const requiresSelfie = openEntry !== null && requiresClockInSelfie(openEntry);
 
@@ -110,6 +104,9 @@ export default function HomeScreen({
 
     try {
       await clockOut(openEntry.id);
+
+      markClockedOut();
+
       await stopLocationTracking();
       await loadOpenEntry();
       await refreshRoute();
@@ -156,6 +153,18 @@ export default function HomeScreen({
             <Text style={styles.logout}>Log out</Text>
           </Pressable>
         </View>
+
+        {shiftError ? (
+          <View style={styles.errorCard}>
+            <Text style={styles.errorText}>{shiftError}</Text>
+          </View>
+        ) : shiftStale && shiftKnown ? (
+          <View style={styles.routeAccessNotice}>
+            <Text style={styles.routeAccessNoticeText}>
+              Showing your last saved shift state while checking for updates.
+            </Text>
+          </View>
+        ) : null}
 
         {timeClockError ? (
           <View style={styles.errorCard}>
@@ -228,6 +237,13 @@ export default function HomeScreen({
               </Pressable>
             </View>
           )
+        ) : !shiftKnown || shiftStale ? (
+          <View style={styles.loadingCard}>
+            <Text style={styles.loadingText}>
+              Connect to the internet to confirm whether you have an open shift.
+              The app will retry automatically.
+            </Text>
+          </View>
         ) : (
           <Pressable
             style={({ pressed }) => [
@@ -244,7 +260,7 @@ export default function HomeScreen({
           </Pressable>
         )}
 
-        {!loadingEntry && !canAccessRouteStops ? (
+        {!loadingEntry && shiftKnown && !shiftStale && !canAccessRouteStops ? (
           <View style={styles.routeAccessNotice}>
             <Text style={styles.routeAccessNoticeTitle}>Route preview</Text>
 
@@ -257,8 +273,47 @@ export default function HomeScreen({
             </Text>
           </View>
         ) : null}
+
+        {hasRecoverableVisit && unifiedVisit ? (
+          <View style={styles.routeAccessNotice}>
+            <Text style={styles.routeAccessNoticeTitle}>
+              {hasUnsyncedCompletion
+                ? "Service waiting to sync"
+                : "Unfinished service visit"}
+            </Text>
+
+            <Text style={styles.routeAccessNoticeText}>
+              {unifiedVisit.target.clientName}
+              {"\n"}
+              Started: {new Date(unifiedVisit.startedAt).toLocaleString()}
+            </Text>
+
+            <Text style={styles.routeAccessNoticeText}>
+              {hasUnsyncedCompletion
+                ? "Your completed service is saved on this device. Retry synchronization before starting another service."
+                : "You have a saved service visit. Resume and finish it before starting another service."}
+            </Text>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={onResumeServiceVisit}
+              disabled={!hasUnsyncedCompletion && !canAccessRouteStops}
+              style={({ pressed }) => [
+                styles.resumeSelfieButton,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Text style={styles.resumeSelfieButtonText}>
+                {hasUnsyncedCompletion
+                  ? "Open Retry Sync"
+                  : "Resume Saved Service"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <TodayRouteCard
-          route={route}
+          routes={routes}
           source={source}
           syncedAt={syncedAt}
           loading={loadingRoute}

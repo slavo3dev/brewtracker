@@ -35,7 +35,11 @@ export function AddTemplateStopForm({
   const formRef = useRef<HTMLFormElement>(null);
 
   const [selectedClientId, setSelectedClientId] = useState("");
-
+  const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
+  const [drinkCountMachineIds, setDrinkCountMachineIds] = useState<string[]>(
+    [],
+  );
+  const [requireAllDrinkCounts, setRequireAllDrinkCounts] = useState(false);
   const [state, formAction, pending] = useActionState(
     addRouteTemplateStopAction,
     initialState,
@@ -55,6 +59,9 @@ export function AddTemplateStopForm({
     if (state.success) {
       formRef.current?.reset();
       setSelectedClientId("");
+      setSelectedMachineIds([]);
+      setDrinkCountMachineIds([]);
+      setRequireAllDrinkCounts(false);
     }
   }, [state.success]);
 
@@ -81,7 +88,12 @@ export function AddTemplateStopForm({
             required
             disabled={pending}
             value={selectedClientId}
-            onChange={(event) => setSelectedClientId(event.target.value)}
+            onChange={(event) => {
+              setSelectedClientId(event.target.value);
+              setSelectedMachineIds([]);
+              setDrinkCountMachineIds([]);
+              setRequireAllDrinkCounts(false);
+            }}
             className="mt-2 w-full rounded-xl border border-latte-200 bg-white px-3 py-2.5 text-sm text-espresso-950 outline-none transition focus:border-copper-500 disabled:opacity-60"
           >
             <option value="">Select client</option>
@@ -96,33 +108,107 @@ export function AddTemplateStopForm({
         </div>
 
         <div>
-          <label
-            htmlFor={`stop-machine-${templateId}`}
-            className="text-sm font-medium text-espresso-800"
-          >
-            Machine
+          <p className="text-sm font-medium text-espresso-800">Machines</p>
+
+          <label className="flex items-center gap-2 text-sm font-medium text-espresso-800">
+            <input
+              type="checkbox"
+              checked={requireAllDrinkCounts}
+              disabled={pending || selectedMachineIds.length === 0}
+              onChange={(event) =>
+                setRequireAllDrinkCounts(event.target.checked)
+              }
+              className="h-4 w-4 rounded border-latte-300"
+            />
+            Require Drink Count for all selected machines
           </label>
 
-          <select
-            id={`stop-machine-${templateId}`}
-            name="machineId"
-            disabled={pending || !selectedClientId}
-            defaultValue=""
-            className="mt-2 w-full rounded-xl border border-latte-200 bg-white px-3 py-2.5 text-sm text-espresso-950 outline-none transition focus:border-copper-500 disabled:opacity-60"
-          >
-            <option value="">No machine</option>
+          <div className="mt-2 space-y-2 rounded-xl border border-latte-200 bg-white p-3">
+            {availableMachines.length === 0 ? (
+              <p className="text-sm text-espresso-600">
+                {selectedClientId
+                  ? "No available machines for this client."
+                  : "Select a client to view available machines."}
+              </p>
+            ) : (
+              availableMachines.map((machine) => {
+                const selected = selectedMachineIds.includes(machine.id);
 
-            {availableMachines.map((machine) => (
-              <option key={machine.id} value={machine.id}>
-                {machine.name ?? machine.serial_number ?? "Machine"}
+                return (
+                  <div
+                    key={machine.id}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        name="machineIds"
+                        value={machine.id}
+                        checked={selected}
+                        disabled={pending}
+                        onChange={(event) => {
+                          setSelectedMachineIds((ids) =>
+                            event.target.checked
+                              ? [...ids, machine.id]
+                              : ids.filter((id) => id !== machine.id),
+                          );
 
-                {machine.serial_number && machine.name
-                  ? ` · ${machine.serial_number}`
-                  : ""}
-              </option>
-            ))}
-          </select>
+                          if (!event.target.checked) {
+                            setDrinkCountMachineIds((ids) =>
+                              ids.filter((id) => id !== machine.id),
+                            );
+                          }
+                        }}
+                      />
+
+                      {machine.name ?? machine.serial_number ?? "Machine"}
+
+                      {machine.name && machine.serial_number
+                        ? ` · ${machine.serial_number}`
+                        : ""}
+                    </label>
+
+                    {selected ? (
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          value={machine.id}
+                          checked={
+                            requireAllDrinkCounts ||
+                            drinkCountMachineIds.includes(machine.id)
+                          }
+                          disabled={pending || requireAllDrinkCounts}
+                          onChange={(event) =>
+                            setDrinkCountMachineIds((ids) =>
+                              event.target.checked
+                                ? [...ids, machine.id]
+                                : ids.filter((id) => id !== machine.id),
+                            )
+                          }
+                        />
+                        Drink Count required
+                      </label>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
+
+        {selectedMachineIds
+          .filter(
+            (machineId) =>
+              requireAllDrinkCounts || drinkCountMachineIds.includes(machineId),
+          )
+          .map((machineId) => (
+            <input
+              key={machineId}
+              type="hidden"
+              name="drinkCountMachineIds"
+              value={machineId}
+            />
+          ))}
 
         <div>
           <label
@@ -160,18 +246,6 @@ export function AddTemplateStopForm({
       </div>
 
       <div className="mt-4">
-        <label className="inline-flex items-center gap-2 text-sm text-espresso-800">
-          <input
-            type="checkbox"
-            name="drinkCountRequired"
-            disabled={pending}
-            className="h-4 w-4 rounded border-latte-300"
-          />
-          Drink Count required
-        </label>
-      </div>
-
-      <div className="mt-4">
         <label
           htmlFor={`stop-notes-${templateId}`}
           className="text-sm font-medium text-espresso-800"
@@ -204,7 +278,9 @@ export function AddTemplateStopForm({
       <div className="mt-4 flex justify-end">
         <button
           type="submit"
-          disabled={pending || !selectedClientId}
+          disabled={
+            pending || !selectedClientId || selectedMachineIds.length === 0
+          }
           className="rounded-xl bg-copper-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-copper-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? "Adding..." : "Add Stop"}

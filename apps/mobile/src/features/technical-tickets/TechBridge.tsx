@@ -27,7 +27,7 @@ import {
 } from "./technical-ticket.service";
 
 export default function TechBridge() {
-  const { activeVisit } = useServiceVisit();
+  const { unifiedVisit } = useServiceVisit();
 
   const cameraRef = useRef<CameraView | null>(null);
 
@@ -47,11 +47,11 @@ export default function TechBridge() {
 
   const [message, setMessage] = useState<string | null>(null);
 
-  if (!activeVisit || activeVisit.status !== "in_progress") {
+  if (!unifiedVisit || unifiedVisit.status !== "in_progress") {
     return null;
   }
 
-  const visit = activeVisit;
+  const visit = unifiedVisit;
 
   async function handleOpenCamera(): Promise<void> {
     setMessage(null);
@@ -61,9 +61,7 @@ export default function TechBridge() {
       const result = await requestCameraPermission();
 
       if (!result.granted) {
-        setMessage(
-          "Camera permission is required to add a photo.",
-        );
+        setMessage("Camera permission is required to add a photo.");
 
         return;
       }
@@ -107,6 +105,18 @@ export default function TechBridge() {
   async function handleSubmit(): Promise<void> {
     const trimmedDescription = description.trim();
 
+    const activeMachine =
+      visit.currentStep === "machine_service"
+        ? visit.machines[visit.activeMachineIndex]
+        : null;
+
+    if (!activeMachine) {
+      setMessage(
+        "Select a machine in the service workflow before reporting a technical issue.",
+      );
+      return;
+    }
+
     if (!trimmedDescription) {
       setMessage("Describe the technical issue.");
 
@@ -122,7 +132,7 @@ export default function TechBridge() {
         sourceVisitId: visit.id,
         stopId: visit.stopId,
         clientId: visit.clientId,
-        machineId: visit.machineId,
+        machineId: activeMachine.machineId,
         description: trimmedDescription,
       });
 
@@ -198,204 +208,175 @@ export default function TechBridge() {
                 keyboardDismissMode="on-drag"
                 showsVerticalScrollIndicator={false}
               >
-                  <View style={styles.modalHeader}>
-                    <View style={styles.headerContent}>
-                      <Text style={styles.title}>
-                        Report Technical Issue
-                      </Text>
+                <View style={styles.modalHeader}>
+                  <View style={styles.headerContent}>
+                    <Text style={styles.title}>Report Technical Issue</Text>
 
-                      <Text style={styles.context}>
-                        {visit.target.clientName}
-                      </Text>
-                    </View>
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Close"
-                      disabled={submitting}
-                      onPress={() => {
-                        Keyboard.dismiss();
-                        setVisible(false);
-                        setMessage(null);
-                      }}
-                      style={styles.closeButton}
-                    >
-                      <Ionicons
-                        name="close"
-                        size={22}
-                        color="#3d2b1f"
-                      />
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>
-                      What's wrong?
+                    <Text style={styles.context}>
+                      {visit.target.clientName}
                     </Text>
-
-                    <TextInput
-                      value={description}
-                      onChangeText={setDescription}
-                      editable={!submitting}
-                      multiline
-                      maxLength={1000}
-                      placeholder="Describe the machine issue..."
-                      placeholderTextColor="#9a8c82"
-                      textAlignVertical="top"
-                      returnKeyType="done"
-                      blurOnSubmit
-                      style={styles.input}
-                    />
                   </View>
 
-                  <View style={styles.field}>
-                    <View style={styles.photoHeading}>
-                      <Text style={styles.fieldLabel}>
-                        Photo
-                      </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    disabled={submitting}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setVisible(false);
+                      setMessage(null);
+                    }}
+                    style={styles.closeButton}
+                  >
+                    <Ionicons name="close" size={22} color="#3d2b1f" />
+                  </Pressable>
+                </View>
 
-                      <Text style={styles.optionalText}>
-                        Optional
-                      </Text>
-                    </View>
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>What's wrong?</Text>
 
-                    {photoUri ? (
-                      <View style={styles.photoCard}>
-                        <Image
-                          source={{
-                            uri: photoUri,
-                          }}
-                          resizeMode="cover"
-                          style={styles.photoPreview}
-                        />
+                  <TextInput
+                    value={description}
+                    onChangeText={setDescription}
+                    editable={!submitting}
+                    multiline
+                    maxLength={1000}
+                    placeholder="Describe the machine issue..."
+                    placeholderTextColor="#9a8c82"
+                    textAlignVertical="top"
+                    returnKeyType="done"
+                    blurOnSubmit
+                    style={styles.input}
+                  />
+                </View>
 
-                        <View style={styles.photoActions}>
-                          <Pressable
-                            disabled={submitting}
-                            onPress={() => {
-                              Keyboard.dismiss();
-                              void handleOpenCamera();
-                            }}
-                            style={styles.photoAction}
-                          >
-                            <Ionicons
-                              name="camera-outline"
-                              size={17}
-                              color="#8b4d22"
-                            />
+                <View style={styles.field}>
+                  <View style={styles.photoHeading}>
+                    <Text style={styles.fieldLabel}>Photo</Text>
 
-                            <Text style={styles.photoActionText}>
-                              Retake
-                            </Text>
-                          </Pressable>
+                    <Text style={styles.optionalText}>Optional</Text>
+                  </View>
 
-                          <Pressable
-                            disabled={submitting}
-                            onPress={() => {
-                              setPhotoUri(null);
-                            }}
-                            style={styles.photoAction}
-                          >
-                            <Ionicons
-                              name="trash-outline"
-                              size={17}
-                              color="#8a3324"
-                            />
-
-                            <Text
-                              style={[
-                                styles.photoActionText,
-                                styles.removeText,
-                              ]}
-                            >
-                              Remove
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    ) : (
-                      <Pressable
-                        disabled={submitting}
-                        onPress={() => {
-                          Keyboard.dismiss();
-                          void handleOpenCamera();
+                  {photoUri ? (
+                    <View style={styles.photoCard}>
+                      <Image
+                        source={{
+                          uri: photoUri,
                         }}
-                        style={({ pressed }) => [
-                          styles.addPhotoButton,
-                          pressed && styles.addPhotoPressed,
-                        ]}
-                      >
-                        <Ionicons
-                          name="camera-outline"
-                          size={21}
-                          color="#8b4d22"
-                        />
+                        resizeMode="cover"
+                        style={styles.photoPreview}
+                      />
 
-                        <Text style={styles.addPhotoText}>
-                          Add issue photo
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-
-                  {message ? (
-                    <View style={styles.errorCard}>
-                      <Text style={styles.error}>
-                        {message}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <View style={styles.actions}>
-                    <Pressable
-                      disabled={submitting}
-                      onPress={() => {
-                        Keyboard.dismiss();
-                        setVisible(false);
-                        setMessage(null);
-                      }}
-                      style={styles.cancelButton}
-                    >
-                      <Text style={styles.cancelText}>
-                        Cancel
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      disabled={
-                        submitting || !description.trim()
-                      }
-                      onPress={() => {
-                        Keyboard.dismiss();
-                        void handleSubmit();
-                      }}
-                      style={[
-                        styles.submitButton,
-                        (submitting ||
-                          !description.trim()) &&
-                          styles.disabled,
-                      ]}
-                    >
-                      {submitting ? (
-                        <ActivityIndicator color="#ffffff" />
-                      ) : (
-                        <>
+                      <View style={styles.photoActions}>
+                        <Pressable
+                          disabled={submitting}
+                          onPress={() => {
+                            Keyboard.dismiss();
+                            void handleOpenCamera();
+                          }}
+                          style={styles.photoAction}
+                        >
                           <Ionicons
-                            name="paper-plane-outline"
+                            name="camera-outline"
                             size={17}
-                            color="#ffffff"
+                            color="#8b4d22"
                           />
 
-                          <Text style={styles.submitText}>
-                            Submit Issue
+                          <Text style={styles.photoActionText}>Retake</Text>
+                        </Pressable>
+
+                        <Pressable
+                          disabled={submitting}
+                          onPress={() => {
+                            setPhotoUri(null);
+                          }}
+                          style={styles.photoAction}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={17}
+                            color="#8a3324"
+                          />
+
+                          <Text
+                            style={[styles.photoActionText, styles.removeText]}
+                          >
+                            Remove
                           </Text>
-                        </>
-                      )}
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      disabled={submitting}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        void handleOpenCamera();
+                      }}
+                      style={({ pressed }) => [
+                        styles.addPhotoButton,
+                        pressed && styles.addPhotoPressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name="camera-outline"
+                        size={21}
+                        color="#8b4d22"
+                      />
+
+                      <Text style={styles.addPhotoText}>Add issue photo</Text>
                     </Pressable>
+                  )}
+                </View>
+
+                {message ? (
+                  <View style={styles.errorCard}>
+                    <Text style={styles.error}>{message}</Text>
                   </View>
-                </ScrollView>
-              </View>
+                ) : null}
+
+                <View style={styles.actions}>
+                  <Pressable
+                    disabled={submitting}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setVisible(false);
+                      setMessage(null);
+                    }}
+                    style={styles.cancelButton}
+                  >
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </Pressable>
+
+                  <Pressable
+                    disabled={submitting || !description.trim()}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      void handleSubmit();
+                    }}
+                    style={[
+                      styles.submitButton,
+                      (submitting || !description.trim()) && styles.disabled,
+                    ]}
+                  >
+                    {submitting ? (
+                      <ActivityIndicator color="#ffffff" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="paper-plane-outline"
+                          size={17}
+                          color="#ffffff"
+                        />
+
+                        <Text style={styles.submitText}>Submit Issue</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </ScrollView>
             </View>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
 

@@ -134,7 +134,6 @@ export type WarehouseMovementDashboardRow = {
 
   taken: number;
   delivered: number;
-  machineRefill: number;
   returned: number;
 
   driverNetMovement: number;
@@ -607,7 +606,6 @@ export async function getWarehouseMovementDashboard(
     .in("movement_type", [
       "warehouse_issue",
       "client_delivery",
-      "machine_refill",
       "warehouse_return",
     ])
     .order("occurred_at", {
@@ -637,15 +635,12 @@ export async function getWarehouseMovementDashboard(
   }
 
   /*
-   * If a warehouse is selected, first determine which drivers
-   * actually received inventory from that warehouse.
+   * Client deliveries do not contain the source warehouse.
+   * Warehouse attribution is inferred from the driver's
+   * warehouse_issue movements.
    *
-   * Client deliveries and machine refills no longer contain
-   * the warehouse location, so warehouse attribution must be
-   * derived through the driver's warehouse_issue movements.
-   *
-   * This is suitable for the current dashboard view, but is
-   * not an accounting-grade warehouse-lot attribution model.
+   * This is a reporting approximation, not an
+   * accounting-grade warehouse-lot attribution model.
    */
   const warehouseDriverIds = new Set<string>();
 
@@ -698,7 +693,6 @@ export async function getWarehouseMovementDashboard(
 
       taken: 0,
       delivered: 0,
-      machineRefill: 0,
       returned: 0,
       driverNetMovement: 0,
     };
@@ -738,7 +732,6 @@ export async function getWarehouseMovementDashboard(
         break;
 
       case "client_delivery":
-      case "machine_refill":
         movementDriverId = from?.driver_id ?? null;
         break;
     }
@@ -786,10 +779,6 @@ export async function getWarehouseMovementDashboard(
         row.delivered += quantity;
         break;
 
-      case "machine_refill":
-        row.machineRefill += quantity;
-        break;
-
       case "warehouse_return":
         row.returned += quantity;
         break;
@@ -805,8 +794,7 @@ export async function getWarehouseMovementDashboard(
        * selected period, NOT an authoritative physical
        * warehouse/van on-hand balance.
        */
-      driverNetMovement:
-        row.taken - row.delivered - row.machineRefill - row.returned,
+      driverNetMovement: row.taken - row.delivered - row.returned,
     }))
     .sort((a, b) => a.productName.localeCompare(b.productName));
 
@@ -858,9 +846,7 @@ export async function getInventoryReconciliationData(): Promise<InventoryReconci
   ]);
 
   if (driversResult.error) {
-    throw new Error(
-      `Unable to load drivers: ${driversResult.error.message}`,
-    );
+    throw new Error(`Unable to load drivers: ${driversResult.error.message}`);
   }
 
   if (productsResult.error) {
@@ -870,11 +856,9 @@ export async function getInventoryReconciliationData(): Promise<InventoryReconci
   }
 
   return {
-    drivers:
-      (driversResult.data ?? []) as InventoryReconciliationDriver[],
+    drivers: (driversResult.data ?? []) as InventoryReconciliationDriver[],
 
-    products:
-      (productsResult.data ?? []) as InventoryReconciliationProduct[],
+    products: (productsResult.data ?? []) as InventoryReconciliationProduct[],
   };
 }
 
@@ -914,18 +898,14 @@ export async function getDriverExpectedInventory(
         productId: product.id,
 
         baselineQuantity:
-          row.baseline_quantity === null
-            ? null
-            : Number(row.baseline_quantity),
+          row.baseline_quantity === null ? null : Number(row.baseline_quantity),
 
         baselineAt: row.baseline_at,
 
         movementDelta: Number(row.movement_delta),
 
         expectedQuantity:
-          row.expected_quantity === null
-            ? null
-            : Number(row.expected_quantity),
+          row.expected_quantity === null ? null : Number(row.expected_quantity),
 
         normalizedUnit: row.normalized_unit,
 
@@ -964,9 +944,7 @@ export async function createInventoryReconciliation(
   }
 
   if (!data) {
-    throw new Error(
-      "Inventory reconciliation did not return an ID.",
-    );
+    throw new Error("Inventory reconciliation did not return an ID.");
   }
 
   return data;
@@ -1023,21 +1001,16 @@ export async function getInventoryReconciliation(
     items: data.items.map((item) => ({
       id: item.id,
       productId: item.product_id,
-      productName:
-        item.product?.name ?? "Unknown product",
+      productName: item.product?.name ?? "Unknown product",
       sku: item.product?.sku ?? null,
 
       expectedQuantity:
-        item.expected_quantity === null
-          ? null
-          : Number(item.expected_quantity),
+        item.expected_quantity === null ? null : Number(item.expected_quantity),
 
       physicalQuantity: Number(item.physical_quantity),
 
       varianceQuantity:
-        item.variance_quantity === null
-          ? null
-          : Number(item.variance_quantity),
+        item.variance_quantity === null ? null : Number(item.variance_quantity),
 
       normalizedUnit: item.normalized_unit,
       reason: item.reason,
@@ -1069,23 +1042,21 @@ export async function getInventoryReconciliationHistory(
 ): Promise<InventoryReconciliationHistoryData> {
   const supabase = createAdminClient();
 
-  const { data: drivers, error: driversError } =
-    await supabase
-      .from("users")
-      .select("id, full_name, email, region")
-      .eq("role", "driver")
-      .eq("is_active", true)
-      .order("full_name");
+  const { data: drivers, error: driversError } = await supabase
+    .from("users")
+    .select("id, full_name, email, region")
+    .eq("role", "driver")
+    .eq("is_active", true)
+    .order("full_name");
 
   if (driversError) {
-    throw new Error(
-      `Unable to load drivers: ${driversError.message}`,
-    );
+    throw new Error(`Unable to load drivers: ${driversError.message}`);
   }
 
   let query = supabase
     .from("inventory_reconciliations")
-    .select(`
+    .select(
+      `
       id,
       driver_id,
       status,
@@ -1124,37 +1095,26 @@ export async function getInventoryReconciliationHistory(
           name
         )
       )
-    `)
+    `,
+    )
     .eq("status", "confirmed")
     .order("counted_at", {
       ascending: false,
     });
 
   if (filters.driverId) {
-    query = query.eq(
-      "driver_id",
-      filters.driverId,
-    );
+    query = query.eq("driver_id", filters.driverId);
   }
 
   if (filters.from) {
-    query = query.gte(
-      "counted_at",
-      `${filters.from}T00:00:00.000Z`,
-    );
+    query = query.gte("counted_at", `${filters.from}T00:00:00.000Z`);
   }
 
   if (filters.to) {
-    query = query.lte(
-      "counted_at",
-      `${filters.to}T23:59:59.999Z`,
-    );
+    query = query.lte("counted_at", `${filters.to}T23:59:59.999Z`);
   }
 
-  const {
-    data: reconciliations,
-    error: reconciliationsError,
-  } = await query;
+  const { data: reconciliations, error: reconciliationsError } = await query;
 
   if (reconciliationsError) {
     throw new Error(
@@ -1162,100 +1122,71 @@ export async function getInventoryReconciliationHistory(
     );
   }
 
-  const rows: InventoryReconciliationHistoryRow[] =
-    (reconciliations ?? []).map(
-      (reconciliation) => {
-        const items: InventoryReconciliationHistoryItem[] =
-          reconciliation.items.map((item) => ({
-            id: item.id,
+  const rows: InventoryReconciliationHistoryRow[] = (reconciliations ?? []).map(
+    (reconciliation) => {
+      const items: InventoryReconciliationHistoryItem[] =
+        reconciliation.items.map((item) => ({
+          id: item.id,
 
-            productId: item.product_id,
+          productId: item.product_id,
 
-            productName:
-              item.product?.name ??
-              "Unknown product",
+          productName: item.product?.name ?? "Unknown product",
 
-            sku:
-              item.product?.sku ?? null,
+          sku: item.product?.sku ?? null,
 
-            expectedQuantity:
-              item.expected_quantity === null
-                ? null
-                : Number(
-                    item.expected_quantity,
-                  ),
+          expectedQuantity:
+            item.expected_quantity === null
+              ? null
+              : Number(item.expected_quantity),
 
-            physicalQuantity: Number(
-              item.physical_quantity,
-            ),
+          physicalQuantity: Number(item.physical_quantity),
 
-            varianceQuantity:
-              item.variance_quantity === null
-                ? null
-                : Number(
-                    item.variance_quantity,
-                  ),
+          varianceQuantity:
+            item.variance_quantity === null
+              ? null
+              : Number(item.variance_quantity),
 
-            normalizedUnit:
-              item.normalized_unit,
+          normalizedUnit: item.normalized_unit,
 
-            reason: item.reason,
-          }));
+          reason: item.reason,
+        }));
 
-        return {
-          id: reconciliation.id,
+      return {
+        id: reconciliation.id,
 
-          driverId:
-            reconciliation.driver_id,
+        driverId: reconciliation.driver_id,
 
-          driverName:
-            reconciliation.driver?.full_name ??
-            "Unknown driver",
+        driverName: reconciliation.driver?.full_name ?? "Unknown driver",
 
-          driverEmail:
-            reconciliation.driver?.email ??
-            null,
+        driverEmail: reconciliation.driver?.email ?? null,
 
-          status: reconciliation.status,
+        status: reconciliation.status,
 
-          countedAt:
-            reconciliation.counted_at,
+        countedAt: reconciliation.counted_at,
 
-          confirmedAt:
-            reconciliation.confirmed_at,
+        confirmedAt: reconciliation.confirmed_at,
 
-          countedByName:
-            reconciliation.counted_by_user
-              ?.full_name ??
-            "Unknown user",
+        countedByName:
+          reconciliation.counted_by_user?.full_name ?? "Unknown user",
 
-          confirmedByName:
-            reconciliation.confirmed_by_user
-              ?.full_name ??
-            null,
+        confirmedByName: reconciliation.confirmed_by_user?.full_name ?? null,
 
-          notes:
-            reconciliation.notes,
+        notes: reconciliation.notes,
 
-          productCount:
-            items.length,
+        productCount: items.length,
 
-          discrepancyCount:
-            items.filter(
-              (item) =>
-                item.varianceQuantity !== null &&
-                item.varianceQuantity !== 0,
-            ).length,
+        discrepancyCount: items.filter(
+          (item) =>
+            item.varianceQuantity !== null && item.varianceQuantity !== 0,
+        ).length,
 
-          items,
-        };
-      },
-    );
+        items,
+      };
+    },
+  );
 
   return {
-    drivers:
-      (drivers ??
-        []) as InventoryReconciliationDriver[],
+    drivers: (drivers ?? []) as InventoryReconciliationDriver[],
 
     reconciliations: rows,
   };
