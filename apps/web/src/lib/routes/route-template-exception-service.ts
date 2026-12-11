@@ -139,6 +139,95 @@ export async function getRouteTemplateStopExceptions(
   return (data ?? []) as RouteTemplateStopException[];
 }
 
+
+export async function getRouteTemplateExceptionsByIds(
+  routeTemplateIds: string[],
+): Promise<RouteTemplateException[]> {
+  if (routeTemplateIds.length === 0) {
+    return [];
+  }
+
+  const supabase = createAdminClient();
+
+  const { data, error } = await supabase
+    .from("route_template_exceptions")
+    .select(
+      `
+      *,
+      overrideDriver:users!route_template_exceptions_override_driver_id_fkey(
+        id,
+        full_name,
+        email
+      )
+    `,
+    )
+    .in("route_template_id", routeTemplateIds)
+    .order("exception_date", {
+      ascending: true,
+    });
+
+  if (error) {
+    throw new Error(
+      `Unable to load route exceptions: ${error.message}`,
+    );
+  }
+
+  return (data ?? []) as RouteTemplateException[];
+}
+
+
+export async function getRouteTemplateStopExceptionsByIds(
+  routeTemplateIds: string[],
+): Promise<RouteTemplateStopException[]> {
+  if (routeTemplateIds.length === 0) {
+    return [];
+  }
+
+  const supabase = createAdminClient();
+
+  const { data, error } = await supabase
+    .from("route_template_stop_exceptions")
+    .select(
+      `
+      *,
+      client:clients(
+        id,
+        name
+      ),
+      stopMachines:route_template_stop_exception_machines(
+        machine_id,
+        drink_count_required,
+        machine:machines(
+          id,
+          name,
+          serial_number
+        )
+      ),
+      routeTemplateStop:route_template_stops(
+        id,
+        sequence_number,
+        client_id
+      )
+    `,
+    )
+    .in("route_template_id", routeTemplateIds)
+    .order("exception_date", {
+      ascending: true,
+    })
+    .order("created_at", {
+      ascending: true,
+    });
+
+  if (error) {
+    throw new Error(
+      `Unable to load route stop exceptions: ${error.message}`,
+    );
+  }
+
+  return (data ?? []) as RouteTemplateStopException[];
+}
+
+
 export async function saveRouteTemplateException(
   input: SaveRouteTemplateExceptionInput,
 ): Promise<void> {
