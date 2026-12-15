@@ -2609,6 +2609,24 @@ export type Database = {
           },
         ]
       }
+      machine_service_history: {
+        Row: {
+          client_id: string | null
+          client_name: string | null
+          completed_at: string | null
+          completed_by: string | null
+          completed_by_name: string | null
+          machine_id: string | null
+          outcome: string | null
+          reason: string | null
+          source_visit_id: string | null
+          stop_id: string | null
+          summary_id: string | null
+          visit_type: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       add_route_stop_exception: {

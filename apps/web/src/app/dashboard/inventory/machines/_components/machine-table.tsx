@@ -1,3 +1,7 @@
+import Link from "next/link";
+import {
+  MACHINES_PATH,
+} from "@/lib/inventory/machines/machine.constants";
 import type {
   ManagedMachine,
   MachineMenuAction,
@@ -84,7 +88,12 @@ export function MachineTable({
           {machines.map((machine) => (
             <tr key={machine.id}>
               <td className={`${cellClass} font-medium`}>
-                {machine.name || "Unnamed machine"}
+                <Link
+                  href={`${MACHINES_PATH}/${machine.id}`}
+                  className="text-copper-500 hover:underline"
+                >
+                  {machine.name || "Unnamed machine"}
+                </Link>
               </td>
 
               <td className={cellClass}>
@@ -129,32 +138,62 @@ export function MachineTable({
               </td>
 
               <td className={cellClass}>
-                <span
-                  title={machine.qr_code ?? undefined}
-                  className="block max-w-40 truncate font-mono text-xs"
+                {machine.qr_code ? (
+                  <Link
+                    href={`${MACHINES_PATH}/${machine.id}?tab=qr`}
+                    title={machine.qr_code}
+                    className="block max-w-40 truncate text-copper-500 hover:underline"
+                  >
+                    {machine.qr_code}
+                  </Link>
+                ) : (
+                  <span className="text-steam-400">
+                    Not assigned
+                  </span>
+                )}
+              </td>
+
+              <td className={cellClass}>
+                {machine.last_service_at ? (
+                  <Link
+                    href={`${MACHINES_PATH}/${machine.id}?tab=service`}
+                    className="whitespace-nowrap text-copper-500 hover:underline"
+                  >
+                    {formatDate(machine.last_service_at)}
+                  </Link>
+                ) : (
+                  <span className="text-steam-400">
+                    —
+                  </span>
+                )}
+              </td>
+
+              <td className={cellClass}>
+                <Link
+                  href={`${MACHINES_PATH}/${machine.id}?tab=meter`}
+                  className="whitespace-nowrap text-sm font-medium text-copper-500 hover:underline"
                 >
-                  {machine.qr_code || "Not assigned"}
-                </span>
+                  View readings
+                </Link>
               </td>
 
               <td className={cellClass}>
-                {formatDate(machine.last_service_at)}
-              </td>
+                <div className="flex items-center gap-3">
+                  <Link
+                    href={`${MACHINES_PATH}/${machine.id}`}
+                    className="whitespace-nowrap text-sm font-medium text-copper-500 hover:underline"
+                  >
+                    View details
+                  </Link>
 
-              <td className={cellClass}>
-                <span className="text-xs text-steam-400">
-                  Coming next
-                </span>
-              </td>
-
-              <td className={cellClass}>
-                <MachineActionsMenu
-                  machine={machine}
-                  disabled={actionsDisabled}
-                  onAction={(action) =>
-                    onAction(machine, action)
-                  }
-                />
+                  <MachineActionsMenu
+                    machine={machine}
+                    disabled={actionsDisabled}
+                    onAction={(action) =>
+                      onAction(machine, action)
+                    }
+                  />
+                </div>
               </td>
             </tr>
           ))}

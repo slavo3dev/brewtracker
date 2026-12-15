@@ -71,3 +71,13 @@ export const MACHINE_OPERATION_SUCCESS: Record<
 export const MACHINE_DELETE_CONFIRMATION = "DELETE";
 
 export const MACHINE_REASON_MAX_LENGTH = 500;
+
+export const MACHINE_QR_OPTIONS = {
+  width: 600,
+  margin: 4,
+  errorCorrectionLevel: "M",
+  color: {
+    dark: "#000000",
+    light: "#FFFFFF",
+  },
+} as const;

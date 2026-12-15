@@ -95,7 +95,13 @@ export async function getRouteBuilderData() {
 
     supabase.from("clients").select("*").order("name"),
 
-    supabase.from("machines").select("*").order("name"),
+    supabase
+      .from("machines")
+      .select("*")
+      .eq("status", "active")
+      .not("client_id", "is", null)
+      .is("warehouse_id", null)
+      .order("name"),
   ]);
 
   if (routesResult.error) throw new Error(routesResult.error.message);
