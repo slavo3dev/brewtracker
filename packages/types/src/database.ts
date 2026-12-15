@@ -1112,6 +1112,137 @@ export type Database = {
           },
         ]
       }
+      machine_assignment_history: {
+        Row: {
+          assigned_at: string
+          assigned_by: string | null
+          client_id: string | null
+          created_at: string
+          id: string
+          is_initial_snapshot: boolean
+          machine_id: string
+          notes: string | null
+          region: string | null
+          unassigned_at: string | null
+          unassigned_by: string | null
+          warehouse_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_at?: string
+          assigned_by?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          is_initial_snapshot?: boolean
+          machine_id: string
+          notes?: string | null
+          region?: string | null
+          unassigned_at?: string | null
+          unassigned_by?: string | null
+          warehouse_id?: string | null
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          is_initial_snapshot?: boolean
+          machine_id?: string
+          notes?: string | null
+          region?: string | null
+          unassigned_at?: string | null
+          unassigned_by?: string | null
+          warehouse_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_assignment_history_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_assignment_history_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_assignment_history_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: false
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_assignment_history_unassigned_by_fkey"
+            columns: ["unassigned_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_assignment_history_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      machine_lifecycle_history: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          machine_id: string
+          new_status: Database["public"]["Enums"]["machine_status"]
+          previous_status: Database["public"]["Enums"]["machine_status"] | null
+          reason: string
+          region: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          machine_id: string
+          new_status: Database["public"]["Enums"]["machine_status"]
+          previous_status?: Database["public"]["Enums"]["machine_status"] | null
+          reason: string
+          region: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          machine_id?: string
+          new_status?: Database["public"]["Enums"]["machine_status"]
+          previous_status?: Database["public"]["Enums"]["machine_status"] | null
+          reason?: string
+          region?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_lifecycle_history_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machine_lifecycle_history_machine_id_fkey"
+            columns: ["machine_id"]
+            isOneToOne: false
+            referencedRelation: "machines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       machine_meter_readings: {
         Row: {
           archive_total: number
@@ -1245,7 +1376,7 @@ export type Database = {
       }
       machines: {
         Row: {
-          client_id: string
+          client_id: string | null
           created_at: string
           id: string
           installed_at: string | null
@@ -1253,13 +1384,15 @@ export type Database = {
           model: string | null
           name: string | null
           qr_code: string | null
+          region: string | null
           serial_number: string | null
           status: Database["public"]["Enums"]["machine_status"]
           updated_at: string
+          warehouse_id: string | null
         }
         ComputedFields: never
         Insert: {
-          client_id: string
+          client_id?: string | null
           created_at?: string
           id?: string
           installed_at?: string | null
@@ -1267,12 +1400,14 @@ export type Database = {
           model?: string | null
           name?: string | null
           qr_code?: string | null
+          region?: string | null
           serial_number?: string | null
           status?: Database["public"]["Enums"]["machine_status"]
           updated_at?: string
+          warehouse_id?: string | null
         }
         Update: {
-          client_id?: string
+          client_id?: string | null
           created_at?: string
           id?: string
           installed_at?: string | null
@@ -1280,9 +1415,11 @@ export type Database = {
           model?: string | null
           name?: string | null
           qr_code?: string | null
+          region?: string | null
           serial_number?: string | null
           status?: Database["public"]["Enums"]["machine_status"]
           updated_at?: string
+          warehouse_id?: string | null
         }
         Relationships: [
           {
@@ -1290,6 +1427,13 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "machines_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
             referencedColumns: ["id"]
           },
         ]
@@ -2692,6 +2836,259 @@ export type Database = {
         Args: { p_source_visit_id: string; p_stop_id: string }
         Returns: undefined
       }
+      machine_management_archive: {
+        Args: { p_machine_id: string; p_reason: string }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_assert_no_recurring_dependencies: {
+        Args: { p_machine_id: string }
+        Returns: undefined
+      }
+      machine_management_assert_route_eligible: {
+        Args: { p_client_id: string; p_machine_id: string }
+        Returns: undefined
+      }
+      machine_management_assert_template_eligible: {
+        Args: { p_template_id: string }
+        Returns: undefined
+      }
+      machine_management_authorize: {
+        Args: { p_region: string }
+        Returns: string
+      }
+      machine_management_create: {
+        Args: {
+          p_client_id?: string
+          p_installed_at?: string
+          p_model?: string
+          p_name: string
+          p_qr_code?: string
+          p_serial_number?: string
+          p_warehouse_id?: string
+        }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_delete: {
+        Args: { p_machine_id: string }
+        Returns: string
+      }
+      machine_management_get_serviced_machines: {
+        Args: { p_summary_id: string }
+        Returns: {
+          completed_at: string
+          machine_id: string
+        }[]
+      }
+      machine_management_is_active_ceo: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      machine_management_is_active_field_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      machine_management_is_regional_manager: {
+        Args: { p_region: string }
+        Returns: boolean
+      }
+      machine_management_lock_machine: {
+        Args: { p_machine_id: string }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_record_lifecycle: {
+        Args: {
+          p_actor_id: string
+          p_machine_id: string
+          p_new_status: Database["public"]["Enums"]["machine_status"]
+          p_previous_status: Database["public"]["Enums"]["machine_status"]
+          p_reason: string
+        }
+        Returns: undefined
+      }
+      machine_management_resolve_region: {
+        Args: { p_client_id: string; p_warehouse_id: string }
+        Returns: string
+      }
+      machine_management_restore: {
+        Args: {
+          p_machine_id: string
+          p_reason: string
+          p_status: Database["public"]["Enums"]["machine_status"]
+        }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_set_status: {
+        Args: {
+          p_machine_id: string
+          p_reason: string
+          p_status: Database["public"]["Enums"]["machine_status"]
+        }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_sync_assignment: {
+        Args: { p_actor_id: string; p_machine_id: string; p_notes?: string }
+        Returns: undefined
+      }
+      machine_management_transfer: {
+        Args: {
+          p_client_id: string
+          p_machine_id: string
+          p_notes: string
+          p_warehouse_id: string
+        }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      machine_management_update: {
+        Args: {
+          p_installed_at: string
+          p_machine_id: string
+          p_model: string
+          p_name: string
+          p_qr_code: string
+          p_serial_number: string
+        }
+        Returns: {
+          client_id: string | null
+          created_at: string
+          id: string
+          installed_at: string | null
+          last_service_at: string | null
+          model: string | null
+          name: string | null
+          qr_code: string | null
+          region: string | null
+          serial_number: string | null
+          status: Database["public"]["Enums"]["machine_status"]
+          updated_at: string
+          warehouse_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "machines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       mark_service_stop_arrived: {
         Args: { p_arrived_at: string; p_stop_id: string }
         Returns: undefined
@@ -2893,7 +3290,12 @@ export type Database = {
         | "creamers"
         | "cleaning"
       inventory_reconciliation_status: "draft" | "confirmed"
-      machine_status: "active" | "inactive" | "maintenance" | "retired"
+      machine_status:
+        | "active"
+        | "inactive"
+        | "maintenance"
+        | "retired"
+        | "stored"
       route_status:
         | "draft"
         | "scheduled"
@@ -3060,7 +3462,13 @@ export const Constants = {
         "cleaning",
       ],
       inventory_reconciliation_status: ["draft", "confirmed"],
-      machine_status: ["active", "inactive", "maintenance", "retired"],
+      machine_status: [
+        "active",
+        "inactive",
+        "maintenance",
+        "retired",
+        "stored",
+      ],
       route_status: [
         "draft",
         "scheduled",
