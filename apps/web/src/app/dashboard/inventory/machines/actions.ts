@@ -38,6 +38,7 @@ function getDatabaseError(error: {
     case "23503":
       return error.message;
 
+    case "55P03":
     case "40P01":
     case "40001":
       return "Another operation is updating this machine. Please try again.";
