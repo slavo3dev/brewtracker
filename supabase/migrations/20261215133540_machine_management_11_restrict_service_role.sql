@@ -1,0 +1,7 @@
+BEGIN;
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+ON TABLE public.machines
+FROM service_role;
+
+COMMIT;
