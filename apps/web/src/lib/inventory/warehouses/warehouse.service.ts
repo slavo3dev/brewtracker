@@ -1,4 +1,5 @@
 import "server-only";
+import type { Database } from "@brewtracker/types";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireInventoryManager } from "@/lib/auth/require-inventory-manager";
@@ -26,6 +27,46 @@ import {
   validateUpdateWarehouse,
   validateWarehouseOperation,
 } from "./warehouse.validation";
+
+type WarehouseFunctions =
+  Database["public"]["Functions"];
+
+type WarehouseMetadataRpc =
+  | "warehouse_management_create"
+  | "warehouse_management_update";
+
+type NullableWarehouseRpcField =
+  | "p_address"
+  | "p_city"
+  | "p_contact_person"
+  | "p_contact_phone"
+  | "p_notes"
+  | "p_latitude"
+  | "p_longitude";
+
+type NullableWarehouseRpcArgs<
+  T extends WarehouseMetadataRpc,
+> = {
+  [K in keyof WarehouseFunctions[T]["Args"]]:
+    K extends NullableWarehouseRpcField
+      ? WarehouseFunctions[T]["Args"][K] | null
+      : WarehouseFunctions[T]["Args"][K];
+};
+
+/**
+ * PostgreSQL accepts NULL for optional warehouse metadata,
+ * but generated Supabase RPC argument types omit nullability.
+ *
+ * Preserve explicit null values when creating or updating
+ * warehouse metadata.
+ */
+function toWarehouseRpcArgs<
+  T extends WarehouseMetadataRpc,
+>(
+  args: NullableWarehouseRpcArgs<T>,
+): WarehouseFunctions[T]["Args"] {
+  return args as WarehouseFunctions[T]["Args"];
+}
 
 const WAREHOUSE_SELECT = `
   *,
@@ -336,7 +377,7 @@ export async function createWarehouse(
 
   const { error } = await supabase.rpc(
     "warehouse_management_create",
-    {
+    toWarehouseRpcArgs<"warehouse_management_create">({
       p_name: values.name,
       p_code: values.code,
       p_region: values.region,
@@ -349,7 +390,7 @@ export async function createWarehouse(
       p_longitude: values.longitude,
       p_geofence_radius_meters:
         values.geofenceRadiusMeters,
-    },
+    }),
   );
 
   if (error) {
@@ -379,7 +420,7 @@ export async function updateWarehouse(
 
   const { error } = await supabase.rpc(
     "warehouse_management_update",
-    {
+    toWarehouseRpcArgs<"warehouse_management_update">({
       p_warehouse_id: values.warehouseId,
       p_name: values.name,
       p_code: values.code,
@@ -393,7 +434,7 @@ export async function updateWarehouse(
       p_longitude: values.longitude,
       p_geofence_radius_meters:
         values.geofenceRadiusMeters,
-    },
+    }),
   );
 
   if (error) {
