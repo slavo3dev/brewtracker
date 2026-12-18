@@ -2531,42 +2531,158 @@ export type Database = {
         }
         Relationships: []
       }
+      warehouse_audit_history: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: string
+          new_values: Json | null
+          performed_by: string | null
+          previous_values: Json | null
+          product_assignment_id: string | null
+          product_id: string | null
+          reason: string | null
+          region: string | null
+          warehouse_code: string
+          warehouse_id: string
+          warehouse_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_type: string
+          id?: string
+          new_values?: Json | null
+          performed_by?: string | null
+          previous_values?: Json | null
+          product_assignment_id?: string | null
+          product_id?: string | null
+          reason?: string | null
+          region?: string | null
+          warehouse_code: string
+          warehouse_id: string
+          warehouse_name: string
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          new_values?: Json | null
+          performed_by?: string | null
+          previous_values?: Json | null
+          product_assignment_id?: string | null
+          product_id?: string | null
+          reason?: string | null
+          region?: string | null
+          warehouse_code?: string
+          warehouse_id?: string
+          warehouse_name?: string
+        }
+        Relationships: []
+      }
+      warehouse_inventory_products: {
+        Row: {
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          minimum_stock_level: number
+          par_level: number
+          product_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          minimum_stock_level?: number
+          par_level?: number
+          product_id: string
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          minimum_stock_level?: number
+          par_level?: number
+          product_id?: string
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_inventory_products_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_inventory_products_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouses: {
         Row: {
           address: string | null
           city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
           created_at: string
           geofence_radius_meters: number
           id: string
           latitude: number | null
           longitude: number | null
           name: string
+          notes: string | null
           region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
+          code: string
+          contact_person?: string | null
+          contact_phone?: string | null
           created_at?: string
           geofence_radius_meters?: number
           id?: string
           latitude?: number | null
           longitude?: number | null
           name: string
+          notes?: string | null
           region?: string | null
+          status?: Database["public"]["Enums"]["warehouse_status"]
           updated_at?: string
         }
         Update: {
           address?: string | null
           city?: string | null
+          code?: string
+          contact_person?: string | null
+          contact_phone?: string | null
           created_at?: string
           geofence_radius_meters?: number
           id?: string
           latitude?: number | null
           longitude?: number | null
           name?: string
+          notes?: string | null
           region?: string | null
+          status?: Database["public"]["Enums"]["warehouse_status"]
           updated_at?: string
         }
         Relationships: []
@@ -3284,6 +3400,353 @@ export type Database = {
         Args: { target_warehouse_id: string }
         Returns: boolean
       }
+      warehouse_management_archive: {
+        Args: {
+          p_confirm_physical_stock_empty: boolean
+          p_reason: string
+          p_warehouse_id: string
+        }
+        Returns: {
+          address: string | null
+          city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
+          created_at: string
+          geofence_radius_meters: number
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          notes: string | null
+          region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_assert_can_archive: {
+        Args: { p_warehouse_id: string }
+        Returns: undefined
+      }
+      warehouse_management_assert_can_delete: {
+        Args: { p_warehouse_id: string }
+        Returns: undefined
+      }
+      warehouse_management_assert_operational: {
+        Args: { p_require_geofence?: boolean; p_warehouse_id: string }
+        Returns: undefined
+      }
+      warehouse_management_assert_product_has_no_stock: {
+        Args: { p_product_id: string; p_warehouse_id: string }
+        Returns: undefined
+      }
+      warehouse_management_assign_product: {
+        Args: {
+          p_display_order?: number
+          p_minimum_stock_level?: number
+          p_par_level?: number
+          p_product_id: string
+          p_warehouse_id: string
+        }
+        Returns: {
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          minimum_stock_level: number
+          par_level: number
+          product_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouse_inventory_products"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_assign_products_batch: {
+        Args: {
+          p_minimum_stock_level?: number
+          p_par_level?: number
+          p_product_ids: string[]
+          p_warehouse_id: string
+        }
+        Returns: string[]
+      }
+      warehouse_management_authorize: {
+        Args: { p_region: string }
+        Returns: string
+      }
+      warehouse_management_create: {
+        Args: {
+          p_address?: string
+          p_city?: string
+          p_code: string
+          p_contact_person?: string
+          p_contact_phone?: string
+          p_geofence_radius_meters?: number
+          p_latitude?: number
+          p_longitude?: number
+          p_name: string
+          p_notes?: string
+          p_region: string
+        }
+        Returns: {
+          address: string | null
+          city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
+          created_at: string
+          geofence_radius_meters: number
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          notes: string | null
+          region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_delete: {
+        Args: {
+          p_confirmation: string
+          p_reason: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
+      warehouse_management_is_active_ceo: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      warehouse_management_is_regional_manager: {
+        Args: { p_region: string }
+        Returns: boolean
+      }
+      warehouse_management_lock_product_assignment: {
+        Args: { p_assignment_id: string; p_warehouse_id: string }
+        Returns: {
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          minimum_stock_level: number
+          par_level: number
+          product_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouse_inventory_products"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_lock_warehouse: {
+        Args: { p_warehouse_id: string }
+        Returns: {
+          address: string | null
+          city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
+          created_at: string
+          geofence_radius_meters: number
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          notes: string | null
+          region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_record_audit: {
+        Args: {
+          p_event_type: string
+          p_new_values?: Json
+          p_previous_values?: Json
+          p_product_assignment_id?: string
+          p_product_id?: string
+          p_reason?: string
+          p_warehouse: Omit<
+            Database["public"]["Tables"]["warehouses"]["Row"],
+            Database["public"]["Tables"]["warehouses"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
+      warehouse_management_remove_product: {
+        Args: {
+          p_assignment_id: string
+          p_confirm_physical_stock_empty: boolean
+          p_reason: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
+      warehouse_management_restore: {
+        Args: { p_reason: string; p_warehouse_id: string }
+        Returns: {
+          address: string | null
+          city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
+          created_at: string
+          geofence_radius_meters: number
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          notes: string | null
+          region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_set_product_active: {
+        Args: {
+          p_assignment_id: string
+          p_confirm_physical_stock_empty?: boolean
+          p_is_active: boolean
+          p_reason: string
+          p_warehouse_id: string
+        }
+        Returns: {
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          minimum_stock_level: number
+          par_level: number
+          product_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouse_inventory_products"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_update: {
+        Args: {
+          p_address: string
+          p_city: string
+          p_code: string
+          p_contact_person: string
+          p_contact_phone: string
+          p_geofence_radius_meters: number
+          p_latitude: number
+          p_longitude: number
+          p_name: string
+          p_notes: string
+          p_region: string
+          p_warehouse_id: string
+        }
+        Returns: {
+          address: string | null
+          city: string | null
+          code: string
+          contact_person: string | null
+          contact_phone: string | null
+          created_at: string
+          geofence_radius_meters: number
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          notes: string | null
+          region: string | null
+          status: Database["public"]["Enums"]["warehouse_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_update_product: {
+        Args: {
+          p_assignment_id: string
+          p_display_order: number
+          p_minimum_stock_level: number
+          p_par_level: number
+          p_warehouse_id: string
+        }
+        Returns: {
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          minimum_stock_level: number
+          par_level: number
+          product_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "warehouse_inventory_products"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      warehouse_management_validate_metadata: {
+        Args: {
+          p_code: string
+          p_geofence_radius_meters: number
+          p_latitude: number
+          p_longitude: number
+          p_name: string
+          p_region: string
+        }
+        Returns: undefined
+      }
+      warehouse_management_validate_product_config: {
+        Args: {
+          p_display_order: number
+          p_minimum_stock_level: number
+          p_par_level: number
+          p_product_id: string
+          p_require_active?: boolean
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "driver" | "tech" | "manager" | "ceo"
@@ -3328,6 +3791,7 @@ export type Database = {
       technical_ticket_status: "open" | "in_progress" | "resolved" | "cancelled"
       time_entry_review_status: "pending" | "approved" | "flagged" | "rejected"
       time_entry_status: "open" | "closed" | "flagged" | "manager_override"
+      warehouse_status: "active" | "archived"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3502,6 +3966,7 @@ export const Constants = {
       technical_ticket_status: ["open", "in_progress", "resolved", "cancelled"],
       time_entry_review_status: ["pending", "approved", "flagged", "rejected"],
       time_entry_status: ["open", "closed", "flagged", "manager_override"],
+      warehouse_status: ["active", "archived"],
     },
   },
 } as const

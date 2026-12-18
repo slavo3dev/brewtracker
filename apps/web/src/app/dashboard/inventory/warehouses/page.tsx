@@ -1,74 +1,89 @@
-import { requireAdmin } from "@/lib/auth/require-admin";
-import { getWarehouses } from "@/lib/warehouses/warehouse-service";
-import { updateWarehouseGeofenceAction } from "./actions";
-import { metersToFeet } from "@brewtracker/types";
+import { redirect } from "next/navigation";
 
-export default async function WarehousesPage() {
-  await requireAdmin();
+import {
+  requireInventoryManager,
+} from "@/lib/auth/require-inventory-manager";
 
-  const warehouses = await getWarehouses();
+import {
+  getManagedWarehouses,
+  getWarehouseRegions,
+  getWarehouseStatistics,
+} from "@/lib/inventory/warehouses/warehouse.service";
+
+import {
+  parseWarehouseFilters,
+} from "@/lib/inventory/warehouses/warehouse.validation";
+
+import {
+  WAREHOUSES_PATH,
+} from "@/lib/inventory/warehouses/warehouse.constants";
+
+import {
+  buildWarehouseSearchParams,
+} from "@/lib/inventory/warehouses/warehouse.utils";
+
+import {
+  WarehouseManagement,
+} from "./_components/warehouse-management";
+
+type Props = {
+  searchParams: Promise<
+    Record<
+      string,
+      string | string[] | undefined
+    >
+  >;
+};
+
+export default async function WarehousesPage({
+  searchParams,
+}: Props) {
+  const profile =
+    await requireInventoryManager();
+
+  const params = await searchParams;
+
+  const filters =
+    parseWarehouseFilters(params);
+
+  const showRegionFilter =
+    profile.role === "ceo";
+
+  if (!showRegionFilter) {
+    filters.region = "";
+  }
+
+  const [result, regions, statistics] =
+    await Promise.all([
+      getManagedWarehouses(filters),
+      getWarehouseRegions(),
+      getWarehouseStatistics(),
+    ]);
+
+  if (result.page > result.totalPages) {
+    const query =
+      buildWarehouseSearchParams({
+        ...filters,
+        page: result.totalPages,
+      }).toString();
+
+    redirect(
+      query
+        ? `${WAREHOUSES_PATH}?${query}`
+        : WAREHOUSES_PATH,
+    );
+  }
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10">
-      <h1 className="text-display text-3xl text-espresso-950">
-        Warehouses
-      </h1>
-      {warehouses.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-latte-200 bg-crema-0 p-6 text-sm text-steam-400">
-          No warehouses yet. Add one in Supabase or create warehouse management next.
-        </div>
-      ) : (
-        <div className="mt-8 grid gap-4">
-        {warehouses.map((warehouse) => (
-          <form
-            key={warehouse.id}
-            action={updateWarehouseGeofenceAction}
-            className="rounded-2xl border border-latte-200 bg-crema-0 p-5"
-          >
-            <input type="hidden" name="warehouseId" value={warehouse.id} />
-
-            <h2 className="font-semibold text-espresso-950">
-              {warehouse.name}
-            </h2>
-
-            <div className="mt-4 grid gap-3 md:grid-cols-3">
-              <input
-                name="latitude"
-                defaultValue={warehouse.latitude ?? ""}
-                placeholder="Latitude"
-                className="rounded-xl border border-latte-200 px-4 py-2.5 text-sm"
-              />
-
-              <input
-                name="longitude"
-                defaultValue={warehouse.longitude ?? ""}
-                placeholder="Longitude"
-                className="rounded-xl border border-latte-200 px-4 py-2.5 text-sm"
-              />
-
-              <label className="text-sm text-espresso-950">
-                Geofence radius (ft)
-
-                <input
-                  type="number"
-                  name="radiusFeet"
-                  min="1"
-                  step="any"
-                  required
-                  defaultValue={metersToFeet(warehouse.geofence_radius_meters)}
-                  placeholder="Radius in feet"
-                  className="mt-1 w-full rounded-xl border border-latte-200 px-4 py-2.5 text-sm"
-                />
-              </label>
-            </div>
-
-            <button className="mt-4 rounded-full bg-espresso-950 px-4 py-2 text-sm text-crema-50">
-              Save geofence
-            </button>
-          </form>
-        ))}
-      </div>
-      )}
+    <main className="mx-auto max-w-screen-2xl px-6 py-10">
+      <WarehouseManagement
+        result={result}
+        filters={filters}
+        regions={regions}
+        statistics={statistics}
+        showRegionFilter={showRegionFilter}
+        managerRegion={profile.region ?? null}
+      />
     </main>
   );
 }

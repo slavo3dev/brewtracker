@@ -431,7 +431,11 @@ export async function getWarehouseTransferData(): Promise<WarehouseTransferData>
   const supabase = createAdminClient();
 
   const [warehousesResult, driversResult, productsResult] = await Promise.all([
-    supabase.from("warehouses").select("id, name, region").order("name"),
+    supabase
+      .from("warehouses")
+      .select("id, name, region")
+      .eq("status", "active")
+      .order("name"),
 
     supabase
       .from("users")

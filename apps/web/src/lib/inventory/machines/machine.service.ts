@@ -130,6 +130,7 @@ export async function getMachineDestinations() {
   let warehousesQuery = supabase
     .from("warehouses")
     .select("id, name, region")
+    .eq("status", "active")
     .not("region", "is", null)
     .neq("region", "")
     .order("name");
