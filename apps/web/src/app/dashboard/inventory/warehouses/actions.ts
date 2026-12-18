@@ -1,37 +1,94 @@
 "use server";
 
-import { feetToMeters } from "@brewtracker/types";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth/require-admin";
-import { updateWarehouseGeofence } from "@/lib/warehouses/warehouse-service";
 
-export async function updateWarehouseGeofenceAction(formData: FormData) {
-  await requireAdmin();
+import {
+  createWarehouse,
+  updateWarehouse,
+  executeWarehouseOperation,
+} from "@/lib/inventory/warehouses/warehouse.service";
 
-  const warehouseId = String(formData.get("warehouseId") ?? "");
-  const latitude = Number(formData.get("latitude"));
-  const longitude = Number(formData.get("longitude"));
+import {
+  WAREHOUSES_PATH,
+} from "@/lib/inventory/warehouses/warehouse.constants";
 
-  const radiusInput = formData.get("radiusFeet");
-  const radiusFeet =
-    typeof radiusInput === "string" && radiusInput.trim() !== ""
-      ? Number(radiusInput)
-      : NaN;
+import type {
+  WarehouseActionResult,
+  WarehouseFormInput,
+  UpdateWarehouseInput,
+  WarehouseOperation,
+} from "@/lib/inventory/warehouses/warehouse.types";
 
-  if (!warehouseId) {
-    throw new Error("Missing warehouse id.");
+export async function createWarehouseAction(
+  input: WarehouseFormInput,
+): Promise<WarehouseActionResult> {
+  try {
+    await createWarehouse(input);
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to create warehouse.",
+    };
   }
 
-  if (!Number.isFinite(radiusFeet) || radiusFeet <= 0) {
-    throw new Error("Enter a valid geofence radius in feet.");
+  revalidatePath(WAREHOUSES_PATH);
+
+  return {
+    success: true,
+  };
+}
+
+export async function updateWarehouseAction(
+  input: UpdateWarehouseInput,
+): Promise<WarehouseActionResult> {
+  try {
+    await updateWarehouse(input);
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to update warehouse.",
+    };
   }
 
-  await updateWarehouseGeofence({
-    warehouseId,
-    latitude: Number.isFinite(latitude) ? latitude : null,
-    longitude: Number.isFinite(longitude) ? longitude : null,
-    geofenceRadiusMeters: feetToMeters(radiusFeet),
-  });
+  revalidatePath(WAREHOUSES_PATH);
 
-  revalidatePath("/dashboard/inventory/warehouses");
+  revalidatePath(
+    `${WAREHOUSES_PATH}/${input.warehouseId}`,
+  );
+
+  return {
+    success: true,
+  };
+}
+
+export async function warehouseOperationAction(
+  input: WarehouseOperation,
+): Promise<WarehouseActionResult> {
+  try {
+    await executeWarehouseOperation(input);
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to complete warehouse operation.",
+    };
+  }
+
+  revalidatePath(WAREHOUSES_PATH);
+
+  revalidatePath(
+    `${WAREHOUSES_PATH}/${input.warehouseId}`,
+  );
+
+  return {
+    success: true,
+  };
 }
