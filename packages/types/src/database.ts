@@ -3999,6 +3999,17 @@ export type Database = {
         Args: { p_product_id: string; p_warehouse_id: string }
         Returns: number
       }
+      warehouse_stock_get_summaries: {
+        Args: { p_warehouse_ids: string[] }
+        Returns: {
+          active_product_count: number
+          in_stock_count: number
+          is_initialized: boolean
+          low_stock_count: number
+          out_of_stock_count: number
+          warehouse_id: string
+        }[]
+      }
       warehouse_stock_initialization_snapshot: {
         Args: { p_warehouse_id: string }
         Returns: Json

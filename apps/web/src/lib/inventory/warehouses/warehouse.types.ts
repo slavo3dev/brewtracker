@@ -1,10 +1,10 @@
 import type { Database } from "@brewtracker/types";
 
-export type Warehouse =
-  Database["public"]["Tables"]["warehouses"]["Row"];
+import type { WarehouseStockSummary } from "./warehouse-stock.types";
 
-export type WarehouseStatus =
-  Database["public"]["Enums"]["warehouse_status"];
+export type Warehouse = Database["public"]["Tables"]["warehouses"]["Row"];
+
+export type WarehouseStatus = Database["public"]["Enums"]["warehouse_status"];
 
 export type WarehouseProduct =
   Database["public"]["Tables"]["warehouse_inventory_products"]["Row"];
@@ -14,6 +14,7 @@ export type WarehouseAuditEvent =
 
 export type ManagedWarehouse = Warehouse & {
   assignedProductCount: number;
+  stockSummary: WarehouseStockSummary | null;
 };
 
 export type WarehouseFilters = {
@@ -51,10 +52,9 @@ export type WarehouseFormInput = {
   geofenceRadiusFeet: string;
 };
 
-export type UpdateWarehouseInput =
-  WarehouseFormInput & {
-    warehouseId: string;
-  };
+export type UpdateWarehouseInput = WarehouseFormInput & {
+  warehouseId: string;
+};
 
 export type WarehouseActionResult =
   | { success: true }
@@ -79,12 +79,9 @@ export type WarehouseOperation =
       reason: string;
     };
 
-export type WarehouseOperationType =
-  WarehouseOperation["type"];
+export type WarehouseOperationType = WarehouseOperation["type"];
 
-export type WarehouseMenuAction =
-  | "edit"
-  | WarehouseOperationType;
+export type WarehouseMenuAction = "edit" | WarehouseOperationType;
 
 export type WarehouseDetails = Warehouse & {
   assignedProductCount: number;

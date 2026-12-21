@@ -8,6 +8,12 @@ import {
   type RecordWarehouseTransferInput,
 } from "@/lib/inventory/inventory-service";
 
+import { getWarehouseStockOverview } from "@/lib/inventory/warehouses/warehouse-stock.service";
+
+import type { WarehouseStockOverview } from "@/lib/inventory/warehouses/warehouse-stock.types";
+
+import { WAREHOUSES_PATH } from "@/lib/inventory/warehouses/warehouse.constants";
+
 export type WarehouseTransferActionResult = {
   movementIds: string[];
 };
@@ -67,8 +73,40 @@ export async function recordWarehouseTransferAction(
   revalidatePath("/dashboard/inventory");
   revalidatePath("/dashboard/inventory/transfers");
   revalidatePath("/dashboard/inventory/movements");
+  revalidatePath(WAREHOUSES_PATH);
+  revalidatePath(`${WAREHOUSES_PATH}/${input.warehouseId}`);
 
   return {
     movementIds,
   };
+}
+
+export async function getWarehouseTransferStockAction(
+  warehouseId: string,
+): Promise<
+  | {
+      success: true;
+      data: WarehouseStockOverview;
+    }
+  | {
+      success: false;
+      error: string;
+    }
+> {
+  try {
+    const data = await getWarehouseStockOverview(warehouseId);
+
+    return {
+      success: true,
+      data,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to load warehouse stock.",
+    };
+  }
 }

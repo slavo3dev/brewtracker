@@ -6,26 +6,19 @@ import type {
 
 export const WAREHOUSE_PAGE_SIZE = 20;
 
-export const WAREHOUSES_PATH =
-  "/dashboard/inventory/warehouses";
+export const WAREHOUSES_PATH = "/dashboard/inventory/warehouses";
 
 export const WAREHOUSE_STATUSES = [
   "active",
   "archived",
 ] as const satisfies readonly WarehouseStatus[];
 
-export const WAREHOUSE_STATUS_LABELS: Record<
-  WarehouseStatus,
-  string
-> = {
+export const WAREHOUSE_STATUS_LABELS: Record<WarehouseStatus, string> = {
   active: "Active",
   archived: "Archived",
 };
 
-export const WAREHOUSE_STATUS_CLASSES: Record<
-  WarehouseStatus,
-  string
-> = {
+export const WAREHOUSE_STATUS_CLASSES: Record<WarehouseStatus, string> = {
   active: "bg-emerald-100 text-emerald-800",
   archived: "bg-red-100 text-red-800",
 };
@@ -76,7 +69,7 @@ export const WAREHOUSE_DETAILS_TABS = [
   {
     id: "stock",
     label: "Stock",
-    enabled: false,
+    enabled: true,
   },
   {
     id: "movements",
