@@ -91,7 +91,11 @@ export async function getRouteBuilderData() {
       .eq("is_active", true)
       .order("full_name"),
 
-    supabase.from("warehouses").select("*").order("name"),
+    supabase
+      .from("warehouses")
+      .select("*")
+      .eq("status", "active")
+      .order("name"),
 
     supabase.from("clients").select("*").order("name"),
 
