@@ -359,14 +359,21 @@ export function WarehouseSupplierReceiptDialog({
   // ==========================================================
 
   function closeDialog() {
-    if (submittingRef.current || isSubmitting || isResolving) {
+    if (
+      submittingRef.current ||
+      isSubmitting ||
+      isResolving
+    ) {
       return;
     }
 
     if (
       retryRequired &&
       !window.confirm(
-        "The previous receipt outcome is uncertain. Closing this dialog will discard the pending request. Verify whether the receipt was recorded before submitting another receipt.",
+        "This supplier receipt has not been resolved. " +
+          "The original request will remain saved in this browser. " +
+          "You can reopen the receipt dialog later to retry or resolve it. " +
+          "Do you want to close this dialog?",
       )
     ) {
       return;
@@ -589,7 +596,7 @@ export function WarehouseSupplierReceiptDialog({
           <button
             type="button"
             onClick={closeDialog}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isResolving}
             aria-label="Close dialog"
             className="rounded-full px-3 py-1 text-xl text-steam-400 hover:bg-latte-100 disabled:opacity-50"
           >
