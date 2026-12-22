@@ -23,10 +23,20 @@ import type {
   WarehouseSupplierReceiptInputItem,
 } from "@/lib/inventory/warehouses/warehouse-stock.types";
 
-import { recordWarehouseSupplierReceiptAction } from "../stock-actions";
+import {
+  recordWarehouseSupplierReceiptAction,
+  resolveWarehouseSupplierReceiptAction,
+} from "../stock-actions";
+
+import {
+  loadPendingWarehouseReceipt,
+  savePendingWarehouseReceipt,
+  clearPendingWarehouseReceipt,
+} from "@/lib/inventory/warehouses/warehouse-receipt-recovery";
 
 type Props = {
   data: WarehouseStockOverview;
+  userId: string;
   onClose: () => void;
   onSuccess: () => void;
 };
@@ -49,7 +59,12 @@ function formatQuantity(quantity: number): string {
 // ============================================================
 
 function toLocalDateTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
+  const pad = (value: number) =>
+    String(value).padStart(2, "0");
+
+  const milliseconds = String(
+    date.getMilliseconds(),
+  ).padStart(3, "0");
 
   return (
     `${date.getFullYear()}-` +
@@ -57,7 +72,8 @@ function toLocalDateTime(date: Date): string {
     `${pad(date.getDate())}T` +
     `${pad(date.getHours())}:` +
     `${pad(date.getMinutes())}:` +
-    `${pad(date.getSeconds())}`
+    `${pad(date.getSeconds())}.` +
+    milliseconds
   );
 }
 
@@ -123,6 +139,7 @@ function getReceiptQuantity(
 
 export function WarehouseSupplierReceiptDialog({
   data,
+  userId,
   onClose,
   onSuccess,
 }: Props) {
@@ -150,7 +167,19 @@ export function WarehouseSupplierReceiptDialog({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [isResolving, setIsResolving] = useState(false);
+
   const [retryRequired, setRetryRequired] = useState(false);
+
+  const [
+    isRecoveryLoading,
+    setIsRecoveryLoading,
+  ] = useState(true);
+
+  const [
+    recoveryBlocked,
+    setRecoveryBlocked,
+  ] = useState(false);
 
   // ==========================================================
   // Open native dialog
@@ -170,6 +199,50 @@ export function WarehouseSupplierReceiptDialog({
     };
   }, []);
 
+  useEffect(() => {
+    try {
+      const pending =
+        loadPendingWarehouseReceipt(
+          userId,
+          data.warehouse_id,
+        );
+
+      if (!pending) {
+        return;
+      }
+
+      requestRef.current = pending;
+
+      setSupplierName(pending.supplierName);
+      setDeliveryReference(pending.deliveryReference);
+
+      setReceivedAt(
+        toLocalDateTime(
+          new Date(pending.receivedAt),
+        ),
+      );
+
+      setNotes(pending.notes);
+      setItems(pending.items);
+
+      setRetryRequired(true);
+
+      setError(
+        "A previous supplier receipt was recovered. Retry the original submission to confirm its result.",
+      );
+    } catch (error) {
+      setRecoveryBlocked(true);
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Unable to recover the pending receipt.",
+      );
+    } finally {
+      setIsRecoveryLoading(false);
+    }
+  }, [userId, data.warehouse_id]);
+
   // ==========================================================
   // Derived state
   // ==========================================================
@@ -186,7 +259,12 @@ export function WarehouseSupplierReceiptDialog({
     (product) => !selectedIds.has(product.product_id),
   );
 
-  const formLocked = isSubmitting || retryRequired;
+  const formLocked =
+    isSubmitting ||
+    isResolving ||
+    retryRequired ||
+    isRecoveryLoading ||
+    recoveryBlocked;
 
   const validItems = items.every((item) => {
     const product = productsById.get(item.productId);
@@ -202,6 +280,9 @@ export function WarehouseSupplierReceiptDialog({
 
   const canSubmit =
     !isSubmitting &&
+    !isRecoveryLoading &&
+    !recoveryBlocked &&
+    !isResolving &&
     (retryRequired ||
       (data.is_initialized &&
         data.warehouse_status === "active" &&
@@ -278,7 +359,7 @@ export function WarehouseSupplierReceiptDialog({
   // ==========================================================
 
   function closeDialog() {
-    if (submittingRef.current) {
+    if (submittingRef.current || isSubmitting || isResolving) {
       return;
     }
 
@@ -298,36 +379,42 @@ export function WarehouseSupplierReceiptDialog({
   // Record supplier receipt
   // ==========================================================
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
 
-    if (submittingRef.current || !canSubmit) {
+    if (
+      submittingRef.current ||
+      isRecoveryLoading ||
+      recoveryBlocked
+    ) {
       return;
     }
+
+    setError(null);
 
     let request = requestRef.current;
 
     try {
       if (!request) {
-        const receiptDate = new Date(receivedAt);
+        const receivedDate = new Date(receivedAt);
 
-        if (!Number.isFinite(receiptDate.getTime())) {
-          throw new Error("Receipt date and time are invalid.");
+        if (
+          Number.isNaN(receivedDate.getTime())
+        ) {
+          throw new Error(
+            "Enter a valid delivery date and time.",
+          );
         }
 
         request = {
           warehouseId: data.warehouse_id,
-
           idempotencyKey: crypto.randomUUID(),
-
           supplierName,
-
           deliveryReference,
-
-          receivedAt: receiptDate.toISOString(),
-
+          receivedAt: receivedDate.toISOString(),
           notes,
-
           items: items.map((item) => ({
             ...item,
           })),
@@ -338,14 +425,22 @@ export function WarehouseSupplierReceiptDialog({
           data.products,
           data.initialized_at,
         );
-
-        requestRef.current = request;
       }
-    } catch (validationError) {
+
+      // Persist before sending anything
+      // to the server.
+
+      savePendingWarehouseReceipt(
+        userId,
+        request,
+      );
+
+      requestRef.current = request;
+    } catch (error) {
       setError(
-        validationError instanceof Error
-          ? validationError.message
-          : "Invalid supplier receipt.",
+        error instanceof Error
+          ? error.message
+          : "Unable to prepare the supplier receipt.",
       );
 
       return;
@@ -353,10 +448,12 @@ export function WarehouseSupplierReceiptDialog({
 
     submittingRef.current = true;
     setIsSubmitting(true);
-    setError(null);
 
     try {
-      const result = await recordWarehouseSupplierReceiptAction(request);
+      const result =
+        await recordWarehouseSupplierReceiptAction(
+          request,
+        );
 
       if (!result.success) {
         setRetryRequired(true);
@@ -365,16 +462,102 @@ export function WarehouseSupplierReceiptDialog({
         return;
       }
 
+      // The database has confirmed success.
+      // Remove only the matching request.
+
+      clearPendingWarehouseReceipt(
+        userId,
+        request.warehouseId,
+        request.idempotencyKey,
+      );
+
+      requestRef.current = null;
+
+      setRetryRequired(false);
+
       onSuccess();
     } catch {
       setRetryRequired(true);
 
       setError(
-        "The receipt result could not be confirmed. Retry the same request to avoid duplicate inventory movements.",
+        "Unable to confirm the supplier receipt. The original request has been preserved. Retry without entering a new delivery.",
       );
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleResolvePendingReceipt() {
+    if (
+      submittingRef.current ||
+      isRecoveryLoading ||
+      recoveryBlocked
+    ) {
+      return;
+    }
+
+    const request = requestRef.current;
+
+    if (!request) {
+      setError("No pending supplier receipt was found.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "The system will check whether this receipt was already recorded. " +
+        "If it was not recorded, the original request will be permanently cancelled. " +
+        "Do you want to continue?",
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    submittingRef.current = true;
+
+    setIsResolving(true);
+    setError(null);
+
+    try {
+      const result =
+        await resolveWarehouseSupplierReceiptAction({
+          warehouseId: request.warehouseId,
+          idempotencyKey: request.idempotencyKey,
+        });
+
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+
+      clearPendingWarehouseReceipt(
+        userId,
+        request.warehouseId,
+        request.idempotencyKey,
+      );
+
+      requestRef.current = null;
+
+      setRetryRequired(false);
+
+      if (result.resolution.status === "recorded") {
+        onSuccess();
+        return;
+      }
+
+      setError(
+        "The original request was safely cancelled. " +
+          "You can now correct the receipt and submit it again.",
+      );
+    } catch {
+      setError(
+        "Unable to confirm the receipt resolution. " +
+          "The original request has been preserved. Please try again.",
+      );
+    } finally {
+      submittingRef.current = false;
+      setIsResolving(false);
     }
   }
 
@@ -498,7 +681,7 @@ export function WarehouseSupplierReceiptDialog({
                   id="receipt-received-at"
                   type="datetime-local"
                   required
-                  step={1}
+                  step={0.001}
                   value={receivedAt}
                   disabled={formLocked}
                   onChange={(event) => {
@@ -841,10 +1024,31 @@ export function WarehouseSupplierReceiptDialog({
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
+            {retryRequired && (
+              <button
+                type="button"
+                onClick={handleResolvePendingReceipt}
+                disabled={
+                  isSubmitting ||
+                  isResolving ||
+                  isRecoveryLoading ||
+                  recoveryBlocked
+                }
+                className="rounded-full border border-amber-300
+                  bg-amber-50 px-5 py-2.5 text-sm font-medium
+                  text-amber-800 transition hover:bg-amber-100
+                  disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isResolving
+                  ? "Resolving receipt..."
+                  : "Resolve pending receipt"}
+              </button>
+            )}
+            
             <button
               type="button"
               onClick={closeDialog}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isResolving}
               className="rounded-full border border-latte-200 px-5 py-2.5 text-sm font-medium text-espresso-950 hover:bg-latte-50 disabled:opacity-50"
             >
               Cancel

@@ -8,6 +8,7 @@ import {
   getWarehouseStockInitializationPreview,
   initializeWarehouseStock,
   recordWarehouseSupplierReceipt,
+  resolveWarehouseSupplierReceipt,
 } from "@/lib/inventory/warehouses/warehouse-stock.service";
 
 import type {
@@ -15,6 +16,8 @@ import type {
   RecordWarehouseSupplierReceiptInput,
   WarehouseStockActionResult,
   WarehouseStockInitializationPreviewResult,
+  ResolveWarehouseSupplierReceiptInput,
+  WarehouseSupplierReceiptResolutionResult,
 } from "@/lib/inventory/warehouses/warehouse-stock.types";
 
 // ============================================================
@@ -111,4 +114,33 @@ export async function recordWarehouseSupplierReceiptAction(
     success: true,
     id: receiptId,
   };
+}
+
+// ============================================================
+// Resolve pending supplier receipt
+// ============================================================
+
+export async function resolveWarehouseSupplierReceiptAction(
+  input: ResolveWarehouseSupplierReceiptInput,
+): Promise<WarehouseSupplierReceiptResolutionResult> {
+  try {
+    const resolution =
+      await resolveWarehouseSupplierReceipt(input);
+
+    revalidateWarehouseStock(input.warehouseId);
+
+    return {
+      success: true,
+      resolution,
+    };
+  } catch (error) {
+    return {
+      success: false,
+
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to resolve the pending supplier receipt.",
+    };
+  }
 }

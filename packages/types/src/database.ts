@@ -2737,6 +2737,43 @@ export type Database = {
           },
         ]
       }
+      warehouse_supplier_receipt_cancellations: {
+        Row: {
+          cancelled_at: string
+          cancelled_by: string
+          idempotency_key: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_at?: string
+          cancelled_by: string
+          idempotency_key: string
+          warehouse_id: string
+        }
+        Update: {
+          cancelled_at?: string
+          cancelled_by?: string
+          idempotency_key?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_supplier_receipt_cancellations_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_supplier_receipt_cancellations_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_supplier_receipt_items: {
         Row: {
           base_unit_snapshot: string
@@ -4028,6 +4065,10 @@ export type Database = {
         Args: { p_warehouse_id: string }
         Returns: boolean
       }
+      warehouse_stock_lock_receipt_key: {
+        Args: { p_key: string }
+        Returns: undefined
+      }
       warehouse_stock_lock_writer: {
         Args: { p_warehouse_id: string }
         Returns: undefined
@@ -4043,6 +4084,10 @@ export type Database = {
           p_warehouse_id: string
         }
         Returns: string
+      }
+      warehouse_stock_resolve_supplier_receipt: {
+        Args: { p_idempotency_key: string; p_warehouse_id: string }
+        Returns: Json
       }
     }
     Enums: {

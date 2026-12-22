@@ -44,6 +44,7 @@ export default async function WarehouseDetailsPage({ params }: Props) {
         managerRegion={profile.region ?? null}
         productsData={productsData}
         stockData={stockData}
+        userId={profile.id}
       />
     </main>
   );

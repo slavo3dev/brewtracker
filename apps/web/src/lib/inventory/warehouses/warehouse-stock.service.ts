@@ -28,6 +28,8 @@ import type {
   WarehouseStockProductConfiguration,
   WarehouseStockStatus,
   WarehouseStockSummary,
+  ResolveWarehouseSupplierReceiptInput,
+  WarehouseSupplierReceiptResolution,
 } from "./warehouse-stock.types";
 
 // ============================================================
@@ -566,4 +568,65 @@ export async function getWarehouseStockSummaries(
       outOfStockCount: readNullableNumber(summary.out_of_stock_count),
     };
   });
+}
+
+// ============================================================
+// Resolve pending supplier receipt
+// ============================================================
+
+export async function resolveWarehouseSupplierReceipt(
+  input: ResolveWarehouseSupplierReceiptInput,
+): Promise<WarehouseSupplierReceiptResolution> {
+  await requireInventoryManager();
+
+  validateWarehouseStockUuid(
+    input.warehouseId,
+    "Warehouse ID",
+  );
+
+  validateWarehouseStockUuid(
+    input.idempotencyKey,
+    "Idempotency key",
+  );
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc(
+    "warehouse_stock_resolve_supplier_receipt",
+    {
+      p_warehouse_id: input.warehouseId,
+      p_idempotency_key: input.idempotencyKey,
+    },
+  );
+
+  if (error) {
+    throw getWarehouseStockDatabaseError(error);
+  }
+
+  const resolution = readObject(data);
+
+  if (resolution.status === "recorded") {
+    const receiptId = readString(resolution.receipt_id);
+
+    validateWarehouseStockUuid(receiptId, "Receipt ID");
+
+    return {
+      status: "recorded",
+      receiptId,
+    };
+  }
+
+  if (
+    resolution.status === "cancelled" &&
+    resolution.receipt_id === null
+  ) {
+    return {
+      status: "cancelled",
+      receiptId: null,
+    };
+  }
+
+  throw new Error(
+    "Invalid supplier receipt resolution response.",
+  );
 }

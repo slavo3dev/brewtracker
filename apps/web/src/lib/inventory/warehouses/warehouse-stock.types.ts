@@ -167,3 +167,28 @@ export type WarehouseStockSummary = {
   lowStockCount: number | null;
   outOfStockCount: number | null;
 };
+
+export type ResolveWarehouseSupplierReceiptInput = {
+  warehouseId: string;
+  idempotencyKey: string;
+};
+
+export type WarehouseSupplierReceiptResolution =
+  | {
+      status: "recorded";
+      receiptId: string;
+    }
+  | {
+      status: "cancelled";
+      receiptId: null;
+    };
+
+export type WarehouseSupplierReceiptResolutionResult =
+  | {
+      success: true;
+      resolution: WarehouseSupplierReceiptResolution;
+    }
+  | {
+      success: false;
+      error: string;
+    };

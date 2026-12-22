@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -28,8 +33,13 @@ import { WarehouseStockInitializationDialog } from "./warehouse-stock-initializa
 
 import { WarehouseSupplierReceiptDialog } from "./warehouse-supplier-receipt-dialog";
 
+import {
+  loadPendingWarehouseReceipt,
+} from "@/lib/inventory/warehouses/warehouse-receipt-recovery";
+
 type Props = {
   data: WarehouseStockOverview;
+  userId: string;
 };
 
 // ============================================================
@@ -150,7 +160,7 @@ function formatInitializationDate(value: string): string {
 // Main warehouse stock component
 // ============================================================
 
-export function WarehouseStock({ data }: Props) {
+export function WarehouseStock({ data, userId, }: Props) {
   const router = useRouter();
 
   const [isRefreshing, startRefresh] = useTransition();
@@ -165,13 +175,74 @@ export function WarehouseStock({ data }: Props) {
 
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const [
+    hasPendingReceipt,
+    setHasPendingReceipt,
+  ] = useState(false);
+
+  const [
+    isReceiptRecoveryReady,
+    setIsReceiptRecoveryReady,
+  ] = useState(false);
+
+  const [
+    receiptRecoveryError,
+    setReceiptRecoveryError,
+  ] = useState<string | null>(null);
+
+  useEffect(() => {
+    function checkPendingReceipt() {
+      try {
+        const pending =
+          loadPendingWarehouseReceipt(
+            userId,
+            data.warehouse_id,
+          );
+
+        setHasPendingReceipt(pending !== null);
+        setReceiptRecoveryError(null);
+      } catch (error) {
+        setReceiptRecoveryError(
+          error instanceof Error
+            ? error.message
+            : "Unable to access pending supplier receipts.",
+        );
+      } finally {
+        setIsReceiptRecoveryReady(true);
+      }
+    }
+
+    checkPendingReceipt();
+
+    window.addEventListener(
+      "storage",
+      checkPendingReceipt,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "storage",
+        checkPendingReceipt,
+      );
+    };
+  }, [userId, data.warehouse_id]);
+  
   const isArchived = data.warehouse_status === "archived";
 
   const canInitialize =
     !isArchived && !data.is_initialized && data.products.length > 0;
 
   const canRecordSupplierReceipt =
-    !isArchived && data.is_initialized && data.products.some(isActiveProduct);
+    isReceiptRecoveryReady &&
+    !receiptRecoveryError &&
+    (
+      hasPendingReceipt ||
+      (
+        !isArchived &&
+        data.is_initialized &&
+        data.products.some(isActiveProduct)
+      )
+    );
 
   const statistics = useMemo(() => calculateStockStatistics(data), [data]);
 
@@ -295,11 +366,39 @@ export function WarehouseStock({ data }: Props) {
               }}
               className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              + Record supplier receipt
+              {hasPendingReceipt
+                ? "Recover pending receipt"
+                : "Record supplier receipt"}
             </button>
           )}
         </div>
       </header>
+
+      {receiptRecoveryError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          {receiptRecoveryError}
+        </div>
+      )}
+
+      {hasPendingReceipt && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4"
+        >
+          <p className="font-medium text-amber-900">
+            Unresolved supplier receipt
+          </p>
+
+          <p className="mt-1 text-sm text-amber-800">
+            A previous supplier receipt has not been
+            confirmed. Recover the original submission
+            before recording another delivery.
+          </p>
+        </div>
+      )}
 
       {successMessage && (
         <div
@@ -561,14 +660,34 @@ export function WarehouseStock({ data }: Props) {
       {isSupplierReceiptOpen && (
         <WarehouseSupplierReceiptDialog
           data={data}
+          userId={userId}
           onClose={() => {
             setIsSupplierReceiptOpen(false);
+
+            try {
+              setHasPendingReceipt(
+                loadPendingWarehouseReceipt(
+                  userId,
+                  data.warehouse_id,
+                ) !== null,
+              );
+            } catch (error) {
+              setReceiptRecoveryError(
+                error instanceof Error
+                  ? error.message
+                  : "Unable to check pending receipt.",
+              );
+            }
+
             refreshStock();
           }}
           onSuccess={() => {
             setIsSupplierReceiptOpen(false);
+            setHasPendingReceipt(false);
 
-            setSuccessMessage("Supplier receipt was successfully recorded.");
+            setSuccessMessage(
+              "Supplier receipt recorded successfully.",
+            );
 
             refreshStock();
           }}

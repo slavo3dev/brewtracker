@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireInventoryManager } from "@/lib/auth/require-inventory-manager";
 import {
   recordWarehouseTransfer,
   type RecordWarehouseTransferInput,
@@ -21,7 +21,7 @@ export type WarehouseTransferActionResult = {
 export async function recordWarehouseTransferAction(
   input: RecordWarehouseTransferInput,
 ): Promise<WarehouseTransferActionResult> {
-  await requireAdmin();
+  await requireInventoryManager();
 
   if (
     input.movementType !== "warehouse_issue" &&

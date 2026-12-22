@@ -43,6 +43,7 @@ type Props = {
   managerRegion: string | null;
   productsData: WarehouseProductsData;
   stockData: WarehouseStockOverview;
+  userId: string;
 };
 
 export function WarehouseDetails({
@@ -52,6 +53,7 @@ export function WarehouseDetails({
   managerRegion,
   productsData,
   stockData,
+  userId,
 }: Props) {
   const router = useRouter();
 
@@ -225,7 +227,11 @@ export function WarehouseDetails({
       )}
 
       {activeTab === "stock" && (
-        <WarehouseStock key={warehouse.id} data={stockData} />
+        <WarehouseStock
+          key={`${userId}-${warehouse.id}`}
+          data={stockData}
+          userId={userId}
+        />
       )}
 
       {/* Edit dialog */}
