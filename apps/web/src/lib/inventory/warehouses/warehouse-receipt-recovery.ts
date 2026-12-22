@@ -2,6 +2,10 @@ import type {
   RecordWarehouseSupplierReceiptInput,
 } from "./warehouse-stock.types";
 
+import {
+  isWarehouseReceiptPackagingSnapshot,
+} from "./warehouse-receipt-packaging";
+
 const STORAGE_PREFIX =
   "brewtracker:warehouse-supplier-receipt:v1";
 
@@ -42,7 +46,13 @@ export function loadPendingWarehouseReceipt(
         item &&
         typeof item.productId === "string" &&
         typeof item.issueQuantity === "string" &&
-        typeof item.looseQuantity === "string",
+        typeof item.looseQuantity === "string" &&
+        (
+          item.expectedPackaging === undefined ||
+          isWarehouseReceiptPackagingSnapshot(
+            item.expectedPackaging,
+          )
+        ),
     )
   ) {
     throw new Error(

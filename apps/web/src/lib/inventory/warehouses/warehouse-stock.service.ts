@@ -32,6 +32,10 @@ import type {
   WarehouseSupplierReceiptResolution,
 } from "./warehouse-stock.types";
 
+import {
+  isWarehouseReceiptPackagingSnapshot,
+} from "./warehouse-receipt-packaging";
+
 // ============================================================
 // Database error handling
 // ============================================================
@@ -484,13 +488,32 @@ export async function recordWarehouseSupplierReceipt(
     );
 
     if (issueQuantity === 0 && looseQuantity === 0) {
-      throw new Error("Each receipt item must have a positive quantity.");
+      throw new Error(
+        "Each receipt item must have a positive quantity.",
+      );
+    }
+
+    if (
+      item.expectedPackaging !== undefined &&
+      !isWarehouseReceiptPackagingSnapshot(
+        item.expectedPackaging,
+      )
+    ) {
+      throw new Error(
+        "Invalid supplier receipt packaging snapshot.",
+      );
     }
 
     return {
       product_id: item.productId,
       issue_quantity: issueQuantity,
       loose_quantity: looseQuantity,
+
+      ...(item.expectedPackaging !== undefined
+        ? {
+            expected_packaging: item.expectedPackaging,
+          }
+        : {}),
     };
   });
 

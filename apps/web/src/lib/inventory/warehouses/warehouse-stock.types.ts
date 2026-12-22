@@ -112,10 +112,21 @@ export type InitializeWarehouseStockInput = {
   notes: string;
 };
 
+export type WarehouseReceiptPackagingSnapshot = Pick<
+  WarehouseStockProductConfiguration,
+  | "base_unit"
+  | "issue_unit"
+  | "units_per_issue_unit"
+  | "package_description"
+  | "allows_loose_units"
+  | "allows_partial_base_unit"
+>;
+
 export type WarehouseSupplierReceiptInputItem = {
   productId: string;
   issueQuantity: string;
   looseQuantity: string;
+  expectedPackaging?: WarehouseReceiptPackagingSnapshot;
 };
 
 export type RecordWarehouseSupplierReceiptInput = {
@@ -137,6 +148,7 @@ export type WarehouseSupplierReceiptRpcItem = {
   product_id: string;
   issue_quantity: number;
   loose_quantity: number;
+  expected_packaging?: WarehouseReceiptPackagingSnapshot;
 };
 
 export type WarehouseStockActionResult =

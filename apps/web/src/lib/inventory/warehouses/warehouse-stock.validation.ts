@@ -17,6 +17,11 @@ import type {
   WarehouseSupplierReceiptRpcItem,
 } from "./warehouse-stock.types";
 
+import {
+  isWarehouseReceiptPackagingSnapshot,
+  warehouseReceiptPackagingMatches,
+} from "./warehouse-receipt-packaging";
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -311,6 +316,27 @@ export function validateWarehouseSupplierReceiptInput(
       );
     }
 
+    if (
+      !isWarehouseReceiptPackagingSnapshot(
+        item.expectedPackaging,
+      )
+    ) {
+      throw new Error(
+        `Packaging confirmation is required for ${product.product_name}.`,
+      );
+    }
+
+    if (
+      !warehouseReceiptPackagingMatches(
+        item.expectedPackaging,
+        product,
+      )
+    ) {
+      throw new Error(
+        `Packaging for ${product.product_name} has changed. Refresh stock and review the receipt again.`,
+      );
+    }
+
     // Empty package or loose quantity fields represent zero.
     // Unlike initialization, these are optional quantity parts.
 
@@ -357,6 +383,7 @@ export function validateWarehouseSupplierReceiptInput(
       product_id: product.product_id,
       issue_quantity: issueQuantity,
       loose_quantity: looseQuantity,
+      expected_packaging: item.expectedPackaging,
     };
   });
 

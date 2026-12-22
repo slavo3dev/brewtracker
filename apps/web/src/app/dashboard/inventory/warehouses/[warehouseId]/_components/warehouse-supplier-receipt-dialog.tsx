@@ -34,6 +34,10 @@ import {
   clearPendingWarehouseReceipt,
 } from "@/lib/inventory/warehouses/warehouse-receipt-recovery";
 
+import {
+  createWarehouseReceiptPackagingSnapshot,
+} from "@/lib/inventory/warehouses/warehouse-receipt-packaging";
+
 type Props = {
   data: WarehouseStockOverview;
   userId: string;
@@ -422,9 +426,28 @@ export function WarehouseSupplierReceiptDialog({
           deliveryReference,
           receivedAt: receivedDate.toISOString(),
           notes,
-          items: items.map((item) => ({
-            ...item,
-          })),
+
+          items: items.map((item) => {
+            const product = data.products.find(
+              (product) =>
+                product.product_id === item.productId,
+            );
+
+            if (!product) {
+              throw new Error(
+                "A selected product is no longer available. Refresh stock and review the receipt again.",
+              );
+            }
+
+            return {
+              ...item,
+
+              expectedPackaging:
+                createWarehouseReceiptPackagingSnapshot(
+                  product,
+                ),
+            };
+          }),
         };
 
         validateWarehouseSupplierReceiptInput(
@@ -553,10 +576,13 @@ export function WarehouseSupplierReceiptDialog({
         return;
       }
 
-      setError(
+      window.alert(
         "The original request was safely cancelled. " +
-          "You can now correct the receipt and submit it again.",
+          "Warehouse stock will be refreshed. " +
+          "Review the current product packaging before recording the receipt again.",
       );
+
+      onClose();
     } catch {
       setError(
         "Unable to confirm the receipt resolution. " +
