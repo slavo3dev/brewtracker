@@ -18,33 +18,23 @@ import type {
   WarehouseDetailsTab,
 } from "@/lib/inventory/warehouses/warehouse.types";
 
-import {
-  WarehouseStatusBadge,
-} from "../../_components/warehouse-status-badge";
+import { WarehouseStatusBadge } from "../../_components/warehouse-status-badge";
 
-import {
-  WarehouseActionsMenu,
-} from "../../_components/warehouse-actions-menu";
+import { WarehouseActionsMenu } from "../../_components/warehouse-actions-menu";
 
-import {
-  WarehouseForm,
-} from "../../_components/warehouse-form";
+import { WarehouseForm } from "../../_components/warehouse-form";
 
-import {
-  WarehouseOperationForm,
-} from "../../_components/warehouse-operation-form";
+import { WarehouseOperationForm } from "../../_components/warehouse-operation-form";
 
-import {
-  WarehouseOverview,
-} from "./warehouse-overview";
+import { WarehouseOverview } from "./warehouse-overview";
 
-import type {
-  WarehouseProductsData,
-} from "@/lib/inventory/warehouses/warehouse-product.types";
+import type { WarehouseProductsData } from "@/lib/inventory/warehouses/warehouse-product.types";
 
-import {
-  WarehouseProducts,
-} from "./warehouse-products";
+import { WarehouseProducts } from "./warehouse-products";
+
+import type { WarehouseStockOverview } from "@/lib/inventory/warehouses/warehouse-stock.types";
+
+import { WarehouseStock } from "./warehouse-stock";
 
 type Props = {
   warehouse: Details;
@@ -52,6 +42,8 @@ type Props = {
   isCeo: boolean;
   managerRegion: string | null;
   productsData: WarehouseProductsData;
+  stockData: WarehouseStockOverview;
+  userId: string;
 };
 
 export function WarehouseDetails({
@@ -60,26 +52,22 @@ export function WarehouseDetails({
   isCeo,
   managerRegion,
   productsData,
+  stockData,
+  userId,
 }: Props) {
   const router = useRouter();
 
-  const [activeTab, setActiveTab] =
-    useState<WarehouseDetailsTab>("overview");
+  const [activeTab, setActiveTab] = useState<WarehouseDetailsTab>("overview");
 
-  const [editOpen, setEditOpen] =
-    useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
-  const [operation, setOperation] =
-    useState<WarehouseOperationType | null>(
-      null,
-    );
+  const [operation, setOperation] = useState<WarehouseOperationType | null>(
+    null,
+  );
 
-  const [successMessage, setSuccessMessage] =
-    useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  function handleAction(
-    action: WarehouseMenuAction,
-  ) {
+  function handleAction(action: WarehouseMenuAction) {
     setSuccessMessage(null);
 
     if (action === "edit") {
@@ -90,16 +78,12 @@ export function WarehouseDetails({
     setOperation(action);
   }
 
-  function handleEditSuccess(
-    message: string,
-  ) {
+  function handleEditSuccess(message: string) {
     setEditOpen(false);
     setSuccessMessage(message);
   }
 
-  function handleOperationSuccess(
-    message: string,
-  ) {
+  function handleOperationSuccess(message: string) {
     const completedOperation = operation;
 
     setOperation(null);
@@ -129,10 +113,7 @@ export function WarehouseDetails({
 
         <span aria-hidden="true">/</span>
 
-        <span
-          aria-current="page"
-          className="font-medium text-espresso-950"
-        >
+        <span aria-current="page" className="font-medium text-espresso-950">
           {warehouse.name}
         </span>
       </nav>
@@ -146,16 +127,13 @@ export function WarehouseDetails({
               {warehouse.name}
             </h1>
 
-            <WarehouseStatusBadge
-              status={warehouse.status}
-            />
+            <WarehouseStatusBadge status={warehouse.status} />
           </div>
 
           <p className="text-sm text-steam-400">
             {warehouse.code}
             {" · "}
-            {warehouse.region ||
-              "Region not assigned"}
+            {warehouse.region || "Region not assigned"}
           </p>
         </div>
 
@@ -183,11 +161,9 @@ export function WarehouseDetails({
 
       {warehouse.status === "archived" && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          This warehouse is archived.
-          Historical information remains
-          available, but new operational
-          activities and configuration changes
-          are restricted.
+          This warehouse is archived. Historical information remains available,
+          but new operational activities and configuration changes are
+          restricted.
         </div>
       )}
 
@@ -203,9 +179,7 @@ export function WarehouseDetails({
           <button
             type="button"
             aria-label="Dismiss notification"
-            onClick={() =>
-              setSuccessMessage(null)
-            }
+            onClick={() => setSuccessMessage(null)}
             className="text-lg"
           >
             ×
@@ -221,27 +195,16 @@ export function WarehouseDetails({
       >
         <div className="flex min-w-max gap-6">
           {WAREHOUSE_DETAILS_TABS.map((tab) => {
-            const isActive =
-              activeTab === tab.id;
+            const isActive = activeTab === tab.id;
 
             return (
               <button
                 key={tab.id}
                 type="button"
                 disabled={!tab.enabled}
-                aria-current={
-                  isActive
-                    ? "page"
-                    : undefined
-                }
-                title={
-                  !tab.enabled
-                    ? "Coming in a future update"
-                    : undefined
-                }
-                onClick={() =>
-                  setActiveTab(tab.id)
-                }
+                aria-current={isActive ? "page" : undefined}
+                title={!tab.enabled ? "Coming in a future update" : undefined}
+                onClick={() => setActiveTab(tab.id)}
                 className={`whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition ${
                   isActive
                     ? "border-copper-500 text-copper-500"
@@ -257,16 +220,17 @@ export function WarehouseDetails({
 
       {/* Tab content */}
 
-      {activeTab === "overview" && (
-        <WarehouseOverview
-          warehouse={warehouse}
-        />
-      )}
+      {activeTab === "overview" && <WarehouseOverview warehouse={warehouse} />}
 
       {activeTab === "products" && (
-        <WarehouseProducts
-          warehouse={warehouse}
-          data={productsData}
+        <WarehouseProducts warehouse={warehouse} data={productsData} />
+      )}
+
+      {activeTab === "stock" && (
+        <WarehouseStock
+          key={`${userId}-${warehouse.id}`}
+          data={stockData}
+          userId={userId}
         />
       )}
 

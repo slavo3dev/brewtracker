@@ -10,6 +10,19 @@ import type {
 
 import { recordWarehouseTransferAction } from "./actions";
 
+import { useWarehouseTransferStock } from "./use-warehouse-transfer-stock";
+
+import {
+  getWarehouseAvailableQuantity,
+  exceedsWarehouseAvailableStock,
+} from "@/lib/inventory/warehouses/warehouse-transfer-stock.utils";
+
+import { parseWarehouseStockQuantity } from "@/lib/inventory/warehouses/warehouse-product.validation";
+
+import { calculateWarehouseReceiptQuantity } from "@/lib/inventory/warehouses/warehouse-stock.validation";
+
+import type { WarehouseStockOverview } from "@/lib/inventory/warehouses/warehouse-stock.types";
+
 type Props = WarehouseTransferData;
 
 type TransferItemState = {
@@ -41,6 +54,13 @@ export function WarehouseTransferForm({
 
   const [warehouseId, setWarehouseId] = useState("");
 
+  const {
+    data: warehouseStock,
+    error: stockError,
+    isLoading: isStockLoading,
+    refresh: refreshWarehouseStock,
+  } = useWarehouseTransferStock(warehouseId);
+
   const [driverId, setDriverId] = useState("");
 
   const [items, setItems] = useState<TransferItemState[]>(() => [
@@ -52,6 +72,41 @@ export function WarehouseTransferForm({
   const [error, setError] = useState<string | null>(null);
 
   const [success, setSuccess] = useState<string | null>(null);
+
+  const isWarehouseIssue = movementType === "warehouse_issue";
+
+  const isStockUnavailable =
+    Boolean(warehouseId) &&
+    (isStockLoading || Boolean(stockError) || warehouseStock === null);
+
+  const isWarehouseArchived = warehouseStock?.warehouse_status === "archived";
+
+  const hasInsufficientStock =
+    isWarehouseIssue &&
+    items.some((item) => {
+      const product = products.find(
+        (candidate) => candidate.id === item.productId,
+      );
+
+      if (!product) {
+        return false;
+      }
+
+      const requestedQuantity =
+        parseNonNegativeNumber(item.issueQuantity) *
+          Number(product.units_per_issue_unit) +
+        parseNonNegativeNumber(item.looseQuantity);
+
+      const availableQuantity = getWarehouseAvailableQuantity(
+        warehouseStock,
+        product.id,
+      );
+
+      return exceedsWarehouseAvailableStock(
+        requestedQuantity,
+        availableQuantity,
+      );
+    });
 
   const selectedProductIds = useMemo(
     () => new Set(items.map((item) => item.productId).filter(Boolean)),
@@ -116,6 +171,22 @@ export function WarehouseTransferForm({
       return;
     }
 
+    if (submitting) {
+      return;
+    }
+
+    if (isWarehouseArchived) {
+      setError("Archived warehouses cannot process inventory transfers.");
+
+      return;
+    }
+
+    if (isWarehouseIssue && isStockUnavailable) {
+      setError("Warehouse stock must be loaded before issuing inventory.");
+
+      return;
+    }
+
     const transferItems = [];
 
     for (const item of items) {
@@ -128,12 +199,46 @@ export function WarehouseTransferForm({
         return;
       }
 
-      const issueQuantity = parseNonNegativeNumber(item.issueQuantity);
+      let issueQuantity: number;
+      let looseQuantity: number;
+      let normalizedQuantity: number;
 
-      const looseQuantity = parseNonNegativeNumber(item.looseQuantity);
+      try {
+        issueQuantity = parseWarehouseStockQuantity(
+          item.issueQuantity.trim() || "0",
+          "Package quantity",
+          false,
+        );
 
-      const normalizedQuantity =
-        issueQuantity * Number(product.units_per_issue_unit) + looseQuantity;
+        looseQuantity = parseWarehouseStockQuantity(
+          item.looseQuantity.trim() || "0",
+          "Loose quantity",
+          product.allows_partial_base_unit,
+        );
+
+        normalizedQuantity = calculateWarehouseReceiptQuantity(
+          issueQuantity,
+          looseQuantity,
+          Number(product.units_per_issue_unit),
+        );
+
+        if (
+          !product.allows_partial_base_unit &&
+          !Number.isInteger(normalizedQuantity)
+        ) {
+          throw new Error("Partial base-unit quantities are not allowed.");
+        }
+      } catch (validationError) {
+        setError(
+          `${product.name}: ${
+            validationError instanceof Error
+              ? validationError.message
+              : "Invalid transfer quantity."
+          }`,
+        );
+
+        return;
+      }
 
       if (normalizedQuantity <= 0) {
         setError(
@@ -166,6 +271,28 @@ export function WarehouseTransferForm({
         return;
       }
 
+      if (isWarehouseIssue) {
+        const availableQuantity = getWarehouseAvailableQuantity(
+          warehouseStock,
+          product.id,
+        );
+
+        if (
+          availableQuantity !== null &&
+          exceedsWarehouseAvailableStock(normalizedQuantity, availableQuantity)
+        ) {
+          setError(
+            `${product.name}: insufficient warehouse stock. Available: ${formatQuantity(
+              availableQuantity,
+            )} ${product.base_unit}. Requested: ${formatQuantity(
+              normalizedQuantity,
+            )} ${product.base_unit}.`,
+          );
+
+          return;
+        }
+      }
+
       transferItems.push({
         productId: product.id,
         issueQuantity,
@@ -191,6 +318,7 @@ export function WarehouseTransferForm({
       });
 
       setItems([createTransferItem()]);
+      refreshWarehouseStock();
 
       setSuccess(
         movementType === "warehouse_issue"
@@ -202,6 +330,8 @@ export function WarehouseTransferForm({
             } returned to warehouse successfully.`,
       );
     } catch (submitError) {
+      refreshWarehouseStock();
+
       setError(
         submitError instanceof Error
           ? submitError.message
@@ -308,6 +438,62 @@ export function WarehouseTransferForm({
           </label>
         </div>
 
+        {warehouseId && (
+          <div className="mt-5">
+            {isStockLoading ? (
+              <div
+                role="status"
+                className="rounded-xl border border-latte-200 bg-latte-50 p-4 text-sm text-steam-400"
+              >
+                Loading warehouse stock...
+              </div>
+            ) : stockError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-4"
+              >
+                <p className="text-sm text-red-800">{stockError}</p>
+
+                <button
+                  type="button"
+                  onClick={refreshWarehouseStock}
+                  disabled={submitting}
+                  className="mt-2 text-sm font-medium text-red-700 underline"
+                >
+                  Retry loading stock
+                </button>
+              </div>
+            ) : warehouseStock && !warehouseStock.is_initialized ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm font-medium text-amber-900">
+                  Warehouse stock is not initialized
+                </p>
+
+                <p className="mt-1 text-sm text-amber-800">
+                  Confirmed stock availability is not yet available. Existing
+                  inventory transfer rules remain applicable until opening stock
+                  is initialized.
+                </p>
+              </div>
+            ) : warehouseStock ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <p className="text-sm font-medium text-emerald-800">
+                  Warehouse stock availability loaded
+                </p>
+
+                <button
+                  type="button"
+                  onClick={refreshWarehouseStock}
+                  disabled={submitting}
+                  className="text-sm font-medium text-emerald-800 underline disabled:opacity-50"
+                >
+                  Refresh stock
+                </button>
+              </div>
+            ) : null}
+          </div>
+        )}
+
         <div className="mt-7">
           <div>
             <h3 className="font-semibold text-espresso-950">Products</h3>
@@ -332,6 +518,8 @@ export function WarehouseTransferForm({
                 onRemove={() => {
                   removeItem(item.id);
                 }}
+                warehouseStock={warehouseStock}
+                movementType={movementType}
               />
             ))}
           </div>
@@ -360,7 +548,11 @@ export function WarehouseTransferForm({
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={
+            submitting ||
+            isWarehouseArchived ||
+            (isWarehouseIssue && (isStockUnavailable || hasInsufficientStock))
+          }
           className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-espresso-950 px-5 py-3 text-sm font-semibold text-crema-50 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {submitting
@@ -399,6 +591,8 @@ function TransferProductCard({
   canRemove,
   onChange,
   onRemove,
+  warehouseStock,
+  movementType,
 }: {
   item: TransferItemState;
   index: number;
@@ -407,6 +601,8 @@ function TransferProductCard({
   canRemove: boolean;
   onChange: (updates: Partial<TransferItemState>) => void;
   onRemove: () => void;
+  warehouseStock: WarehouseStockOverview | null;
+  movementType: WarehouseTransferType;
 }) {
   const product =
     products.find((candidate) => candidate.id === item.productId) ?? null;
@@ -418,6 +614,23 @@ function TransferProductCard({
   const normalizedQuantity = product
     ? issueQuantity * Number(product.units_per_issue_unit) + looseQuantity
     : 0;
+
+  const availableQuantity = product
+    ? getWarehouseAvailableQuantity(warehouseStock, product.id)
+    : null;
+
+  const isWarehouseIssue = movementType === "warehouse_issue";
+
+  const insufficientStock =
+    isWarehouseIssue &&
+    exceedsWarehouseAvailableStock(normalizedQuantity, availableQuantity);
+
+  const projectedQuantity =
+    availableQuantity === null
+      ? null
+      : (Math.round(availableQuantity * 1000) +
+          (isWarehouseIssue ? -1 : 1) * Math.round(normalizedQuantity * 1000)) /
+        1000;
 
   return (
     <div className="rounded-2xl border border-latte-200 bg-latte-50 p-4 sm:p-5">
@@ -546,6 +759,64 @@ function TransferProductCard({
               {pluralize(product.base_unit ?? "unit", normalizedQuantity)}
             </div>
           </div>
+          {warehouseStock?.is_initialized && (
+            <div
+              className={`mt-3 rounded-xl border p-4 ${
+                insufficientStock
+                  ? "border-red-200 bg-red-50"
+                  : "border-latte-200 bg-crema-0"
+              }`}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-steam-400">
+                    Current warehouse stock
+                  </p>
+
+                  <p className="mt-1 font-semibold tabular-nums text-espresso-950">
+                    {availableQuantity === null
+                      ? "—"
+                      : formatQuantity(availableQuantity)}{" "}
+                    {product.base_unit}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-steam-400">
+                    Projected warehouse stock
+                  </p>
+
+                  <p
+                    className={`mt-1 font-semibold tabular-nums ${
+                      insufficientStock ? "text-red-700" : "text-espresso-950"
+                    }`}
+                  >
+                    {projectedQuantity === null
+                      ? "—"
+                      : formatQuantity(projectedQuantity)}{" "}
+                    {product.base_unit}
+                  </p>
+                </div>
+              </div>
+
+              {insufficientStock && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm font-medium text-red-700"
+                >
+                  Insufficient warehouse stock. Reduce the requested quantity
+                  before submitting this transfer.
+                </p>
+              )}
+
+              {!insufficientStock && (
+                <p className="mt-3 text-xs text-steam-400">
+                  Projected stock is an estimate. Final availability is
+                  validated when the transfer is recorded.
+                </p>
+              )}
+            </div>
+          )}
         </>
       ) : null}
     </div>

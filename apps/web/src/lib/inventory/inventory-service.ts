@@ -1,6 +1,7 @@
 import type { Database } from "@brewtracker/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireInventoryManager } from "@/lib/auth/require-inventory-manager";
 
 type ProductRow = Database["public"]["Tables"]["inventory_products"]["Row"];
 
@@ -428,21 +429,55 @@ export async function getInventoryMovements({
 }
 
 export async function getWarehouseTransferData(): Promise<WarehouseTransferData> {
+  const profile = await requireInventoryManager();
+
+  const managerRegion = profile.region;
+
+  if (
+    profile.role === "manager" &&
+    !managerRegion?.trim()
+  ) {
+    throw new Error(
+      "Your account does not have an assigned region.",
+    );
+  }
+
   const supabase = createAdminClient();
 
-  const [warehousesResult, driversResult, productsResult] = await Promise.all([
-    supabase
-      .from("warehouses")
-      .select("id, name, region")
-      .eq("status", "active")
-      .order("name"),
+  let warehousesQuery = supabase
+    .from("warehouses")
+    .select("id, name, region")
+    .eq("status", "active");
 
-    supabase
-      .from("users")
-      .select("id, full_name, email, region")
-      .eq("role", "driver")
-      .eq("is_active", true)
-      .order("full_name"),
+  let driversQuery = supabase
+    .from("users")
+    .select("id, full_name, email, region")
+    .eq("role", "driver")
+    .eq("is_active", true);
+
+  // Managers may access only resources
+  // belonging to their assigned region.
+
+  if (profile.role === "manager") {
+    warehousesQuery = warehousesQuery.eq(
+      "region",
+      managerRegion!,
+    );
+
+    driversQuery = driversQuery.eq(
+      "region",
+      managerRegion!,
+    );
+  }
+
+  const [
+    warehousesResult,
+    driversResult,
+    productsResult,
+  ] = await Promise.all([
+    warehousesQuery.order("name"),
+
+    driversQuery.order("full_name"),
 
     supabase
       .from("inventory_products")
@@ -458,7 +493,7 @@ export async function getWarehouseTransferData(): Promise<WarehouseTransferData>
         package_description,
         allows_loose_units,
         allows_partial_base_unit
-      `,
+        `,
       )
       .eq("is_active", true)
       .order("sort_order")
@@ -466,23 +501,32 @@ export async function getWarehouseTransferData(): Promise<WarehouseTransferData>
   ]);
 
   if (warehousesResult.error) {
-    throw new Error(warehousesResult.error.message);
+    throw new Error(
+      warehousesResult.error.message,
+    );
   }
 
   if (driversResult.error) {
-    throw new Error(driversResult.error.message);
+    throw new Error(
+      driversResult.error.message,
+    );
   }
 
   if (productsResult.error) {
-    throw new Error(productsResult.error.message);
+    throw new Error(
+      productsResult.error.message,
+    );
   }
 
   return {
-    warehouses: warehousesResult.data as WarehouseTransferWarehouse[],
+    warehouses:
+      warehousesResult.data as WarehouseTransferWarehouse[],
 
-    drivers: driversResult.data as WarehouseTransferDriver[],
+    drivers:
+      driversResult.data as WarehouseTransferDriver[],
 
-    products: productsResult.data as WarehouseTransferProduct[],
+    products:
+      productsResult.data as WarehouseTransferProduct[],
   };
 }
 

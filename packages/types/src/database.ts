@@ -2632,6 +2632,268 @@ export type Database = {
           },
         ]
       }
+      warehouse_stock_initialization_items: {
+        Row: {
+          adjustment_quantity: number | null
+          base_unit_snapshot: string
+          counted_quantity: number
+          created_at: string
+          id: string
+          initialization_id: string
+          movement_id: string | null
+          previous_balance: number
+          product_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment_quantity?: never
+          base_unit_snapshot: string
+          counted_quantity: number
+          created_at?: string
+          id?: string
+          initialization_id: string
+          movement_id?: string | null
+          previous_balance: number
+          product_id: string
+        }
+        Update: {
+          adjustment_quantity?: never
+          base_unit_snapshot?: string
+          counted_quantity?: number
+          created_at?: string
+          id?: string
+          initialization_id?: string
+          movement_id?: string | null
+          previous_balance?: number
+          product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_initialization_items_initialization_id_fkey"
+            columns: ["initialization_id"]
+            isOneToOne: false
+            referencedRelation: "warehouse_stock_initializations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_initialization_items_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_initialization_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_stock_initializations: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          notes: string | null
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string
+          confirmed_by: string
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          notes?: string | null
+          warehouse_id: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          notes?: string | null
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_initializations_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_initializations_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: true
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_supplier_receipt_cancellations: {
+        Row: {
+          cancelled_at: string
+          cancelled_by: string
+          idempotency_key: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_at?: string
+          cancelled_by: string
+          idempotency_key: string
+          warehouse_id: string
+        }
+        Update: {
+          cancelled_at?: string
+          cancelled_by?: string
+          idempotency_key?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_supplier_receipt_cancellations_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_supplier_receipt_cancellations_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_supplier_receipt_items: {
+        Row: {
+          base_unit_snapshot: string
+          created_at: string
+          entered_issue_quantity: number
+          entered_loose_quantity: number
+          id: string
+          issue_unit_snapshot: string
+          movement_id: string
+          normalized_quantity: number | null
+          package_description_snapshot: string | null
+          product_id: string
+          receipt_id: string
+          units_per_issue_unit_snapshot: number
+        }
+        ComputedFields: never
+        Insert: {
+          base_unit_snapshot: string
+          created_at?: string
+          entered_issue_quantity?: number
+          entered_loose_quantity?: number
+          id?: string
+          issue_unit_snapshot: string
+          movement_id: string
+          normalized_quantity?: never
+          package_description_snapshot?: string | null
+          product_id: string
+          receipt_id: string
+          units_per_issue_unit_snapshot: number
+        }
+        Update: {
+          base_unit_snapshot?: string
+          created_at?: string
+          entered_issue_quantity?: number
+          entered_loose_quantity?: number
+          id?: string
+          issue_unit_snapshot?: string
+          movement_id?: string
+          normalized_quantity?: never
+          package_description_snapshot?: string | null
+          product_id?: string
+          receipt_id?: string
+          units_per_issue_unit_snapshot?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_supplier_receipt_items_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_supplier_receipt_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_supplier_receipt_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "warehouse_supplier_receipts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_supplier_receipts: {
+        Row: {
+          created_at: string
+          delivery_reference: string | null
+          id: string
+          idempotency_key: string
+          notes: string | null
+          received_at: string
+          recorded_by: string
+          supplier_name: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          delivery_reference?: string | null
+          id?: string
+          idempotency_key: string
+          notes?: string | null
+          received_at: string
+          recorded_by: string
+          supplier_name: string
+          warehouse_id: string
+        }
+        Update: {
+          created_at?: string
+          delivery_reference?: string | null
+          id?: string
+          idempotency_key?: string
+          notes?: string | null
+          received_at?: string
+          recorded_by?: string
+          supplier_name?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_supplier_receipts_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_supplier_receipts_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouses: {
         Row: {
           address: string | null
@@ -3747,6 +4009,86 @@ export type Database = {
         }
         Returns: undefined
       }
+      warehouse_stock_can_read: {
+        Args: { p_warehouse_id: string }
+        Returns: boolean
+      }
+      warehouse_stock_get_balances: {
+        Args: { p_warehouse_id: string }
+        Returns: {
+          ledger_balance: number
+          product_id: string
+        }[]
+      }
+      warehouse_stock_get_initialization_preview: {
+        Args: { p_warehouse_id: string }
+        Returns: Json
+      }
+      warehouse_stock_get_location_id: {
+        Args: { p_warehouse_id: string }
+        Returns: string
+      }
+      warehouse_stock_get_overview: {
+        Args: { p_warehouse_id: string }
+        Returns: Json
+      }
+      warehouse_stock_get_product_balance: {
+        Args: { p_product_id: string; p_warehouse_id: string }
+        Returns: number
+      }
+      warehouse_stock_get_summaries: {
+        Args: { p_warehouse_ids: string[] }
+        Returns: {
+          active_product_count: number
+          in_stock_count: number
+          is_initialized: boolean
+          low_stock_count: number
+          out_of_stock_count: number
+          warehouse_id: string
+        }[]
+      }
+      warehouse_stock_initialization_snapshot: {
+        Args: { p_warehouse_id: string }
+        Returns: Json
+      }
+      warehouse_stock_initialize: {
+        Args: {
+          p_idempotency_key: string
+          p_items: Json
+          p_notes?: string
+          p_snapshot_token: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
+      warehouse_stock_is_initialized: {
+        Args: { p_warehouse_id: string }
+        Returns: boolean
+      }
+      warehouse_stock_lock_receipt_key: {
+        Args: { p_key: string }
+        Returns: undefined
+      }
+      warehouse_stock_lock_writer: {
+        Args: { p_warehouse_id: string }
+        Returns: undefined
+      }
+      warehouse_stock_record_supplier_receipt: {
+        Args: {
+          p_delivery_reference?: string
+          p_idempotency_key: string
+          p_items: Json
+          p_notes?: string
+          p_received_at: string
+          p_supplier_name: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
+      warehouse_stock_resolve_supplier_receipt: {
+        Args: { p_idempotency_key: string; p_warehouse_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "driver" | "tech" | "manager" | "ceo"
@@ -3763,6 +4105,8 @@ export type Database = {
         | "machine_refill"
         | "warehouse_return"
         | "adjustment"
+        | "supplier_receipt"
+        | "warehouse_opening_adjustment"
       inventory_product_category:
         | "coffee"
         | "powders"
@@ -3934,6 +4278,8 @@ export const Constants = {
         "machine_refill",
         "warehouse_return",
         "adjustment",
+        "supplier_receipt",
+        "warehouse_opening_adjustment",
       ],
       inventory_product_category: [
         "coffee",

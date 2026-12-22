@@ -1,8 +1,6 @@
 import Link from "next/link";
 
-import {
-  WAREHOUSES_PATH,
-} from "@/lib/inventory/warehouses/warehouse.constants";
+import { WAREHOUSES_PATH } from "@/lib/inventory/warehouses/warehouse.constants";
 
 import type {
   ManagedWarehouse,
@@ -14,44 +12,32 @@ import {
   hasWarehouseGeofence,
 } from "@/lib/inventory/warehouses/warehouse.utils";
 
-import {
-  WarehouseStatusBadge,
-} from "./warehouse-status-badge";
+import { WarehouseStatusBadge } from "./warehouse-status-badge";
 
-import {
-  WarehouseActionsMenu,
-} from "./warehouse-actions-menu";
+import { WarehouseActionsMenu } from "./warehouse-actions-menu";
+
+import { WarehouseStockIndicator } from "./warehouse-stock-indicator";
 
 type Props = {
   warehouses: ManagedWarehouse[];
   isCeo: boolean;
-  onAction: (
-    warehouse: ManagedWarehouse,
-    action: WarehouseMenuAction,
-  ) => void;
+  onAction: (warehouse: ManagedWarehouse, action: WarehouseMenuAction) => void;
 };
 
 const headerClass =
   "whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-steam-400";
 
-const cellClass =
-  "px-4 py-4 text-sm text-espresso-950";
+const cellClass = "px-4 py-4 text-sm text-espresso-950";
 
-export function WarehouseTable({
-  warehouses,
-  isCeo,
-  onAction,
-}: Props) {
+export function WarehouseTable({ warehouses, isCeo, onAction }: Props) {
   if (warehouses.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-latte-200 px-6 py-12 text-center">
-        <h3 className="font-medium text-espresso-950">
-          No warehouses found
-        </h3>
+        <h3 className="font-medium text-espresso-950">No warehouses found</h3>
 
         <p className="mt-2 text-sm text-steam-400">
-          No warehouses match the selected filters.
-          Try changing your search or filters.
+          No warehouses match the selected filters. Try changing your search or
+          filters.
         </p>
       </div>
     );
@@ -62,52 +48,35 @@ export function WarehouseTable({
       <table className="w-full border-collapse">
         <thead className="border-b border-latte-200 bg-latte-100">
           <tr>
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
               Warehouse
             </th>
 
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
               Address
             </th>
 
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
               Region
             </th>
 
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
               Products
             </th>
 
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
+              Stock availability
+            </th>
+
+            <th scope="col" className={headerClass}>
               Geofence
             </th>
 
-            <th
-              scope="col"
-              className={headerClass}
-            >
+            <th scope="col" className={headerClass}>
               Status
             </th>
 
-            <th
-              scope="col"
-              className={`${headerClass} text-right`}
-            >
+            <th scope="col" className={`${headerClass} text-right`}>
               Actions
             </th>
           </tr>
@@ -136,17 +105,13 @@ export function WarehouseTable({
 
               <td className={cellClass}>
                 <div className="min-w-36">
-                  {formatWarehouseAddress(
-                    warehouse,
-                  )}
+                  {formatWarehouseAddress(warehouse)}
                 </div>
               </td>
 
               <td className={cellClass}>
                 {warehouse.region || (
-                  <span className="text-amber-700">
-                    Not assigned
-                  </span>
+                  <span className="text-amber-700">Not assigned</span>
                 )}
               </td>
 
@@ -157,9 +122,14 @@ export function WarehouseTable({
               </td>
 
               <td className={cellClass}>
-                {hasWarehouseGeofence(
-                  warehouse,
-                ) ? (
+                <WarehouseStockIndicator
+                  summary={warehouse.stockSummary}
+                  warehouseStatus={warehouse.status}
+                />
+              </td>
+
+              <td className={cellClass}>
+                {hasWarehouseGeofence(warehouse) ? (
                   <span className="whitespace-nowrap text-xs font-medium text-emerald-700">
                     Configured
                   </span>
@@ -171,9 +141,7 @@ export function WarehouseTable({
               </td>
 
               <td className={cellClass}>
-                <WarehouseStatusBadge
-                  status={warehouse.status}
-                />
+                <WarehouseStatusBadge status={warehouse.status} />
               </td>
 
               <td className={`${cellClass} text-right`}>
@@ -181,9 +149,7 @@ export function WarehouseTable({
                   warehouseName={warehouse.name}
                   status={warehouse.status}
                   isCeo={isCeo}
-                  onAction={(action) =>
-                    onAction(warehouse, action)
-                  }
+                  onAction={(action) => onAction(warehouse, action)}
                 />
               </td>
             </tr>
