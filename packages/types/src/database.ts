@@ -2632,6 +2632,90 @@ export type Database = {
           },
         ]
       }
+      warehouse_stock_adjustments: {
+        Row: {
+          adjustment_quantity: number
+          adjustment_type: string
+          base_unit_snapshot: string
+          created_at: string
+          expected_packaging: NonNullable<Json>
+          id: string
+          idempotency_key: string
+          movement_id: string
+          previous_balance: number
+          product_id: string
+          reason: string
+          recorded_at: string
+          recorded_by: string
+          resulting_balance: number | null
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment_quantity: number
+          adjustment_type: string
+          base_unit_snapshot: string
+          created_at?: string
+          expected_packaging: NonNullable<Json>
+          id?: string
+          idempotency_key: string
+          movement_id: string
+          previous_balance: number
+          product_id: string
+          reason: string
+          recorded_at?: string
+          recorded_by: string
+          resulting_balance?: never
+          warehouse_id: string
+        }
+        Update: {
+          adjustment_quantity?: number
+          adjustment_type?: string
+          base_unit_snapshot?: string
+          created_at?: string
+          expected_packaging?: NonNullable<Json>
+          id?: string
+          idempotency_key?: string
+          movement_id?: string
+          previous_balance?: number
+          product_id?: string
+          reason?: string
+          recorded_at?: string
+          recorded_by?: string
+          resulting_balance?: never
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_adjustments_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_adjustments_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_adjustments_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_adjustments_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_stock_initialization_items: {
         Row: {
           adjustment_quantity: number | null
@@ -2732,6 +2816,114 @@ export type Database = {
             foreignKeyName: "warehouse_stock_initializations_warehouse_id_fkey"
             columns: ["warehouse_id"]
             isOneToOne: true
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_stock_reconciliation_items: {
+        Row: {
+          adjustment_quantity: number | null
+          base_unit_snapshot: string
+          counted_quantity: number
+          created_at: string
+          expected_quantity: number
+          id: string
+          movement_id: string | null
+          product_id: string
+          reason: string | null
+          reconciliation_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment_quantity?: never
+          base_unit_snapshot: string
+          counted_quantity: number
+          created_at?: string
+          expected_quantity: number
+          id?: string
+          movement_id?: string | null
+          product_id: string
+          reason?: string | null
+          reconciliation_id: string
+        }
+        Update: {
+          adjustment_quantity?: never
+          base_unit_snapshot?: string
+          counted_quantity?: number
+          created_at?: string
+          expected_quantity?: number
+          id?: string
+          movement_id?: string | null
+          product_id?: string
+          reason?: string | null
+          reconciliation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_reconciliation_items_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: true
+            referencedRelation: "inventory_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_reconciliation_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_reconciliation_items_reconciliation_id_fkey"
+            columns: ["reconciliation_id"]
+            isOneToOne: false
+            referencedRelation: "warehouse_stock_reconciliations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_stock_reconciliations: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          notes: string | null
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string
+          confirmed_by: string
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          notes?: string | null
+          warehouse_id: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          notes?: string | null
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_reconciliations_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_reconciliations_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
             referencedRelation: "warehouses"
             referencedColumns: ["id"]
           },
@@ -4013,12 +4205,31 @@ export type Database = {
         Args: { p_warehouse_id: string }
         Returns: boolean
       }
+      warehouse_stock_confirm_reconciliation: {
+        Args: {
+          p_idempotency_key: string
+          p_items: Json
+          p_notes?: string
+          p_snapshot_token: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
       warehouse_stock_get_balances: {
         Args: { p_warehouse_id: string }
         Returns: {
           ledger_balance: number
           product_id: string
         }[]
+      }
+      warehouse_stock_get_history: {
+        Args: {
+          p_event_type?: string
+          p_page?: number
+          p_page_size?: number
+          p_warehouse_id: string
+        }
+        Returns: Json
       }
       warehouse_stock_get_initialization_preview: {
         Args: { p_warehouse_id: string }
@@ -4028,6 +4239,18 @@ export type Database = {
         Args: { p_warehouse_id: string }
         Returns: string
       }
+      warehouse_stock_get_movements: {
+        Args: {
+          p_date_from?: string
+          p_date_to?: string
+          p_movement_type?: Database["public"]["Enums"]["inventory_movement_type"]
+          p_page?: number
+          p_page_size?: number
+          p_product_id?: string
+          p_warehouse_id: string
+        }
+        Returns: Json
+      }
       warehouse_stock_get_overview: {
         Args: { p_warehouse_id: string }
         Returns: Json
@@ -4035,6 +4258,14 @@ export type Database = {
       warehouse_stock_get_product_balance: {
         Args: { p_product_id: string; p_warehouse_id: string }
         Returns: number
+      }
+      warehouse_stock_get_reconciliation_details: {
+        Args: { p_reconciliation_id: string; p_warehouse_id: string }
+        Returns: Json
+      }
+      warehouse_stock_get_reconciliation_preview: {
+        Args: { p_warehouse_id: string }
+        Returns: Json
       }
       warehouse_stock_get_summaries: {
         Args: { p_warehouse_ids: string[] }
@@ -4073,6 +4304,23 @@ export type Database = {
         Args: { p_warehouse_id: string }
         Returns: undefined
       }
+      warehouse_stock_reconciliation_snapshot: {
+        Args: { p_warehouse_id: string }
+        Returns: Json
+      }
+      warehouse_stock_record_adjustment: {
+        Args: {
+          p_adjustment_type: string
+          p_expected_balance: number
+          p_expected_packaging: Json
+          p_idempotency_key: string
+          p_product_id: string
+          p_quantity: number
+          p_reason: string
+          p_warehouse_id: string
+        }
+        Returns: string
+      }
       warehouse_stock_record_supplier_receipt: {
         Args: {
           p_delivery_reference?: string
@@ -4107,6 +4355,9 @@ export type Database = {
         | "adjustment"
         | "supplier_receipt"
         | "warehouse_opening_adjustment"
+        | "warehouse_reconciliation_adjustment"
+        | "warehouse_manual_adjustment"
+        | "warehouse_write_off"
       inventory_product_category:
         | "coffee"
         | "powders"
@@ -4280,6 +4531,9 @@ export const Constants = {
         "adjustment",
         "supplier_receipt",
         "warehouse_opening_adjustment",
+        "warehouse_reconciliation_adjustment",
+        "warehouse_manual_adjustment",
+        "warehouse_write_off",
       ],
       inventory_product_category: [
         "coffee",
