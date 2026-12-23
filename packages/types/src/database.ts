@@ -2632,6 +2632,46 @@ export type Database = {
           },
         ]
       }
+      warehouse_reconciliation_transaction_cancellations: {
+        Row: {
+          cancelled_at: string
+          cancelled_by: string
+          idempotency_key: string
+          transaction_type: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_at?: string
+          cancelled_by: string
+          idempotency_key: string
+          transaction_type: string
+          warehouse_id: string
+        }
+        Update: {
+          cancelled_at?: string
+          cancelled_by?: string
+          idempotency_key?: string
+          transaction_type?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_reconciliation_transaction_cancella_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_reconciliation_transaction_cancella_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_stock_adjustments: {
         Row: {
           adjustment_quantity: number
@@ -4201,6 +4241,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      warehouse_reconciliation_lock_key: {
+        Args: { p_key: string; p_type: string }
+        Returns: undefined
+      }
       warehouse_stock_can_read: {
         Args: { p_warehouse_id: string }
         Returns: boolean
@@ -4332,6 +4376,14 @@ export type Database = {
           p_warehouse_id: string
         }
         Returns: string
+      }
+      warehouse_stock_resolve_reconciliation_transaction: {
+        Args: {
+          p_idempotency_key: string
+          p_transaction_type: string
+          p_warehouse_id: string
+        }
+        Returns: Json
       }
       warehouse_stock_resolve_supplier_receipt: {
         Args: { p_idempotency_key: string; p_warehouse_id: string }

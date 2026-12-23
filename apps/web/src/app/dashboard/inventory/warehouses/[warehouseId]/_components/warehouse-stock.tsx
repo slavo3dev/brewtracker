@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -37,9 +38,54 @@ import {
   loadPendingWarehouseReceipt,
 } from "@/lib/inventory/warehouses/warehouse-receipt-recovery";
 
+import {
+  WarehouseReconciliationDialog,
+} from "./warehouse-reconciliation-dialog";
+
+import {
+  WarehouseAdjustmentDialog,
+} from "./warehouse-adjustment-dialog";
+
+import {
+  loadPendingWarehouseTransaction,
+} from "@/lib/inventory/warehouses/warehouse-reconciliation-recovery";
+
+import type {
+  PendingWarehouseReconciliationTransaction,
+  WarehouseAdjustmentType,
+} from "@/lib/inventory/warehouses/warehouse-reconciliation.types";
+
 type Props = {
   data: WarehouseStockOverview;
   userId: string;
+};
+
+type WarehouseStockDialog =
+  | {
+      type: "initialization";
+    }
+  | {
+      type: "receipt";
+    }
+  | {
+      type: "reconciliation";
+    }
+  | {
+      type: "adjustment";
+      adjustmentType: WarehouseAdjustmentType;
+    };
+
+type WarehouseStockRecoveryState = {
+  isReady: boolean;
+
+  hasPendingReceipt: boolean;
+
+  pendingTransaction:
+    PendingWarehouseReconciliationTransaction | null;
+
+  receiptError: string | null;
+
+  transactionError: string | null;
 };
 
 // ============================================================
@@ -169,80 +215,187 @@ export function WarehouseStock({ data, userId, }: Props) {
     DEFAULT_WAREHOUSE_STOCK_FILTERS,
   );
 
-  const [isInitializationOpen, setIsInitializationOpen] = useState(false);
-
-  const [isSupplierReceiptOpen, setIsSupplierReceiptOpen] = useState(false);
-
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [
-    hasPendingReceipt,
-    setHasPendingReceipt,
-  ] = useState(false);
+  const [activeDialog, setActiveDialog] =
+  useState<WarehouseStockDialog | null>(null);
 
-  const [
-    isReceiptRecoveryReady,
-    setIsReceiptRecoveryReady,
-  ] = useState(false);
+  const [recovery, setRecovery] =
+    useState<WarehouseStockRecoveryState>({
+      isReady: false,
 
-  const [
-    receiptRecoveryError,
-    setReceiptRecoveryError,
-  ] = useState<string | null>(null);
+      hasPendingReceipt: false,
 
-  useEffect(() => {
-    function checkPendingReceipt() {
-      try {
-        const pending =
-          loadPendingWarehouseReceipt(
-            userId,
-            data.warehouse_id,
-          );
+      pendingTransaction: null,
 
-        setHasPendingReceipt(pending !== null);
-        setReceiptRecoveryError(null);
-      } catch (error) {
-        setReceiptRecoveryError(
-          error instanceof Error
-            ? error.message
-            : "Unable to access pending supplier receipts.",
-        );
-      } finally {
-        setIsReceiptRecoveryReady(true);
-      }
+      receiptError: null,
+
+      transactionError: null,
+    });
+
+  // ==========================================================
+  // Shared stock transaction recovery
+  // ==========================================================
+
+  const checkPendingTransactions = useCallback(() => {
+    let hasPendingReceipt = false;
+
+    let pendingTransaction:
+      PendingWarehouseReconciliationTransaction | null = null;
+
+    let receiptError: string | null = null;
+
+    let transactionError: string | null = null;
+
+    // Check supplier receipt recovery independently.
+
+    try {
+      hasPendingReceipt =
+        loadPendingWarehouseReceipt(
+          userId,
+          data.warehouse_id,
+        ) !== null;
+    } catch (error) {
+      receiptError =
+        error instanceof Error
+          ? error.message
+          : "Unable to access pending supplier receipts.";
     }
 
-    checkPendingReceipt();
+    // Check reconciliation and adjustment recovery.
+
+    try {
+      pendingTransaction =
+        loadPendingWarehouseTransaction(
+          userId,
+          data.warehouse_id,
+        );
+    } catch (error) {
+      transactionError =
+        error instanceof Error
+          ? error.message
+          : "Unable to access pending warehouse transactions.";
+    }
+
+    const nextRecovery: WarehouseStockRecoveryState = {
+      isReady: true,
+
+      hasPendingReceipt,
+
+      pendingTransaction,
+
+      receiptError,
+
+      transactionError,
+    };
+
+    setRecovery(nextRecovery);
+
+    return nextRecovery;
+  }, [userId, data.warehouse_id]);
+
+  useEffect(() => {
+    checkPendingTransactions();
+
+    function handleStorageChange() {
+      checkPendingTransactions();
+    }
 
     window.addEventListener(
       "storage",
-      checkPendingReceipt,
+      handleStorageChange,
+    );
+
+    window.addEventListener(
+      "focus",
+      handleStorageChange,
     );
 
     return () => {
       window.removeEventListener(
         "storage",
-        checkPendingReceipt,
+        handleStorageChange,
+      );
+
+      window.removeEventListener(
+        "focus",
+        handleStorageChange,
       );
     };
-  }, [userId, data.warehouse_id]);
-  
-  const isArchived = data.warehouse_status === "archived";
+  }, [checkPendingTransactions]);
+
+  // ==========================================================
+  // Stock operation eligibility
+  // ==========================================================
+
+  const isArchived =
+    data.warehouse_status === "archived";
+
+  const isOperational =
+    data.warehouse_status === "active" &&
+    data.is_initialized;
+
+  const hasPendingTransaction =
+    recovery.pendingTransaction !== null;
+
+  const hasPendingOperation =
+    recovery.hasPendingReceipt ||
+    hasPendingTransaction;
+
+  const hasRecoveryError =
+    recovery.receiptError !== null ||
+    recovery.transactionError !== null;
+
+  const canStartNewOperation =
+    recovery.isReady &&
+    !hasRecoveryError &&
+    !hasPendingOperation &&
+    !isRefreshing &&
+    activeDialog === null;
+
+  const hasActiveProducts =
+    data.products.some(isActiveProduct);
+
+  const hasPositiveStock =
+    data.products.some(
+      (product) =>
+        product.on_hand_quantity !== null &&
+        Number.isFinite(product.on_hand_quantity) &&
+        product.on_hand_quantity > 0,
+    );
 
   const canInitialize =
-    !isArchived && !data.is_initialized && data.products.length > 0;
+    canStartNewOperation &&
+    data.warehouse_status === "active" &&
+    !data.is_initialized &&
+    data.products.length > 0;
 
   const canRecordSupplierReceipt =
-    isReceiptRecoveryReady &&
-    !receiptRecoveryError &&
+    canStartNewOperation &&
+    isOperational &&
+    hasActiveProducts;
+
+  const canReconcile =
+    canStartNewOperation &&
+    isOperational &&
+    data.products.length > 0;
+
+  const canAdjust =
+    canStartNewOperation &&
+    isOperational &&
     (
-      hasPendingReceipt ||
-      (
-        !isArchived &&
-        data.is_initialized &&
-        data.products.some(isActiveProduct)
-      )
+      hasActiveProducts ||
+      hasPositiveStock
     );
+
+  const canWriteOff =
+    canStartNewOperation &&
+    isOperational &&
+    hasPositiveStock;
+
+  // ==========================================================
+  // Stock statistics and pagination
+  // ==========================================================
 
   const statistics = useMemo(() => calculateStockStatistics(data), [data]);
 
@@ -317,6 +470,186 @@ export function WarehouseStock({ data, userId, }: Props) {
     });
   }
 
+  // ==========================================================
+  // Open a new stock operation
+  // ==========================================================
+
+  function openNewStockOperation(
+    dialog: WarehouseStockDialog,
+  ) {
+    if (
+      activeDialog !== null ||
+      isRefreshing
+    ) {
+      return;
+    }
+
+    // Recheck storage immediately before opening.
+    // The previous render may no longer reflect its state.
+
+    const latestRecovery =
+      checkPendingTransactions();
+
+    if (
+      latestRecovery.hasPendingReceipt ||
+      latestRecovery.pendingTransaction !== null ||
+      latestRecovery.receiptError !== null ||
+      latestRecovery.transactionError !== null
+    ) {
+      return;
+    }
+
+    if (data.warehouse_status !== "active") {
+      return;
+    }
+
+    if (dialog.type === "initialization") {
+      if (
+        data.is_initialized ||
+        data.products.length === 0
+      ) {
+        return;
+      }
+    } else {
+      if (!data.is_initialized) {
+        return;
+      }
+    }
+
+    if (
+      dialog.type === "receipt" &&
+      !hasActiveProducts
+    ) {
+      return;
+    }
+
+    if (
+      dialog.type === "reconciliation" &&
+      data.products.length === 0
+    ) {
+      return;
+    }
+
+    if (dialog.type === "adjustment") {
+      if (
+        dialog.adjustmentType === "positive_adjustment" &&
+        !hasActiveProducts
+      ) {
+        return;
+      }
+
+      if (
+        dialog.adjustmentType !== "positive_adjustment" &&
+        !hasPositiveStock
+      ) {
+        return;
+      }
+    }
+
+    setSuccessMessage(null);
+    setActiveDialog(dialog);
+  }
+
+  // ==========================================================
+  // Recover a pending supplier receipt
+  // ==========================================================
+
+  function recoverSupplierReceipt() {
+    if (
+      activeDialog !== null ||
+      isRefreshing
+    ) {
+      return;
+    }
+
+    const latestRecovery =
+      checkPendingTransactions();
+
+    if (
+      latestRecovery.receiptError ||
+      !latestRecovery.hasPendingReceipt
+    ) {
+      return;
+    }
+
+    setSuccessMessage(null);
+
+    setActiveDialog({
+      type: "receipt",
+    });
+  }
+
+  // ==========================================================
+  // Recover pending reconciliation or adjustment
+  // ==========================================================
+
+  function recoverWarehouseTransaction() {
+    if (
+      activeDialog !== null ||
+      isRefreshing
+    ) {
+      return;
+    }
+
+    const latestRecovery =
+      checkPendingTransactions();
+
+    const pending =
+      latestRecovery.pendingTransaction;
+
+    if (
+      latestRecovery.transactionError ||
+      !pending
+    ) {
+      return;
+    }
+
+    setSuccessMessage(null);
+
+    if (pending.type === "reconciliation") {
+      setActiveDialog({
+        type: "reconciliation",
+      });
+
+      return;
+    }
+
+    setActiveDialog({
+      type: "adjustment",
+
+      adjustmentType:
+        pending.request.adjustmentType,
+    });
+  }
+
+  // ==========================================================
+  // Close active dialog
+  // ==========================================================
+
+  function handleDialogClose() {
+    setActiveDialog(null);
+
+    checkPendingTransactions();
+
+    refreshStock();
+  }
+
+  // ==========================================================
+  // Complete successful stock operation
+  // ==========================================================
+
+  function handleOperationSuccess(
+    message: string,
+  ) {
+    setActiveDialog(null);
+
+    checkPendingTransactions();
+
+    setSuccessMessage(message);
+
+    refreshStock();
+  }
+
   return (
     <section className="space-y-6">
       {/* Section header */}
@@ -334,69 +667,252 @@ export function WarehouseStock({ data, userId, }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {/* Refresh stock */}
+
           <button
             type="button"
             onClick={refreshStock}
-            disabled={isRefreshing}
+            disabled={
+              isRefreshing ||
+              activeDialog !== null
+            }
             className="rounded-full border border-latte-200 bg-white px-4 py-2.5 text-sm font-medium text-espresso-950 transition hover:bg-latte-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isRefreshing ? "Refreshing..." : "Refresh stock"}
+            {isRefreshing
+              ? "Refreshing..."
+              : "Refresh stock"}
           </button>
+
+          {/* Initialize stock */}
 
           {canInitialize && (
             <button
               type="button"
-              disabled={isRefreshing}
-              onClick={() => {
-                setSuccessMessage(null);
-                setIsInitializationOpen(true);
-              }}
-              className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() =>
+                openNewStockOperation({
+                  type: "initialization",
+                })
+              }
+              className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
             >
               Initialize warehouse stock
             </button>
           )}
+
+          {/* Supplier receipt */}
+
           {canRecordSupplierReceipt && (
             <button
               type="button"
-              disabled={isRefreshing}
-              onClick={() => {
-                setSuccessMessage(null);
-                setIsSupplierReceiptOpen(true);
-              }}
-              className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() =>
+                openNewStockOperation({
+                  type: "receipt",
+                })
+              }
+              className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
             >
-              {hasPendingReceipt
-                ? "Recover pending receipt"
-                : "Record supplier receipt"}
+              Record supplier receipt
+            </button>
+          )}
+
+          {/* Physical reconciliation */}
+
+          {canReconcile && (
+            <button
+              type="button"
+              onClick={() =>
+                openNewStockOperation({
+                  type: "reconciliation",
+                })
+              }
+              className="rounded-full bg-copper-500 px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+            >
+              Reconcile stock
+            </button>
+          )}
+
+          {/* Manual adjustment */}
+
+          {canAdjust && (
+            <button
+              type="button"
+              onClick={() =>
+                openNewStockOperation({
+                  type: "adjustment",
+
+                  adjustmentType: hasActiveProducts
+                    ? "positive_adjustment"
+                    : "negative_adjustment",
+                })
+              }
+              className="rounded-full border border-latte-200 bg-white px-5 py-2.5 text-sm font-medium text-espresso-950 transition hover:bg-latte-50"
+            >
+              Manual adjustment
+            </button>
+          )}
+
+          {/* Write-off */}
+
+          {canWriteOff && (
+            <button
+              type="button"
+              onClick={() =>
+                openNewStockOperation({
+                  type: "adjustment",
+
+                  adjustmentType: "write_off",
+                })
+              }
+              className="rounded-full border border-red-200 bg-white px-5 py-2.5 text-sm font-medium text-red-700 transition hover:bg-red-50"
+            >
+              Write-off
             </button>
           )}
         </div>
       </header>
 
-      {receiptRecoveryError && (
+      {/* Recovery initialization */}
+
+      {!recovery.isReady && (
         <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          role="status"
+          className="rounded-xl border border-latte-200 bg-latte-50 p-4 text-sm text-steam-400"
         >
-          {receiptRecoveryError}
+          Checking for pending warehouse transactions...
         </div>
       )}
 
-      {hasPendingReceipt && (
+      {/* Recovery storage errors */}
+
+      {hasRecoveryError && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 p-4"
+          className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
-          <p className="font-medium text-amber-900">
-            Unresolved supplier receipt
+          <h3 className="font-semibold">
+            Warehouse transaction recovery unavailable
+          </h3>
+
+          {recovery.receiptError && (
+            <p>
+              Supplier receipt recovery:{" "}
+              {recovery.receiptError}
+            </p>
+          )}
+
+          {recovery.transactionError && (
+            <p>
+              Stock transaction recovery:{" "}
+              {recovery.transactionError}
+            </p>
+          )}
+
+          <p>
+            New warehouse stock operations are blocked until
+            recovery storage becomes available.
           </p>
 
-          <p className="mt-1 text-sm text-amber-800">
-            A previous supplier receipt has not been
-            confirmed. Recover the original submission
-            before recording another delivery.
-          </p>
+          <button
+            type="button"
+            onClick={() => {
+              checkPendingTransactions();
+            }}
+            disabled={activeDialog !== null}
+            className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
+          >
+            Check recovery again
+          </button>
+        </div>
+      )}
+
+      {/* Pending warehouse operations */}
+
+      {hasPendingOperation && (
+        <div
+          role="status"
+          className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-5"
+        >
+          <div>
+            <h3 className="font-semibold text-amber-900">
+              Pending warehouse transactions
+            </h3>
+
+            <p className="mt-1 text-sm leading-6 text-amber-800">
+              A previously submitted stock operation has
+              not yet been confirmed. Recover its outcome
+              before starting another warehouse stock operation.
+            </p>
+          </div>
+
+          {/* Pending supplier receipt */}
+
+          {recovery.hasPendingReceipt && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-4">
+              <div>
+                <p className="text-sm font-medium text-espresso-950">
+                  Supplier receipt
+                </p>
+
+                <p className="mt-1 text-xs text-steam-400">
+                  The original receipt request remains saved.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={recoverSupplierReceipt}
+                disabled={
+                  isRefreshing ||
+                  activeDialog !== null ||
+                  recovery.receiptError !== null
+                }
+                className="rounded-full bg-copper-500 px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Recover supplier receipt
+              </button>
+            </div>
+          )}
+
+          {/* Pending reconciliation or adjustment */}
+
+          {recovery.pendingTransaction && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-4">
+              <div>
+                <p className="text-sm font-medium text-espresso-950">
+                  {recovery.pendingTransaction.type ===
+                  "reconciliation"
+                    ? "Physical stock reconciliation"
+                    : recovery.pendingTransaction.request
+                          .adjustmentType === "write_off"
+                      ? "Stock write-off"
+                      : "Manual stock adjustment"}
+                </p>
+
+                <p className="mt-1 text-xs text-steam-400">
+                  The original stock transaction remains saved.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={recoverWarehouseTransaction}
+                disabled={
+                  isRefreshing ||
+                  activeDialog !== null ||
+                  recovery.transactionError !== null
+                }
+                className="rounded-full bg-copper-500 px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {recovery.pendingTransaction.type ===
+                "reconciliation"
+                  ? "Recover reconciliation"
+                  : recovery.pendingTransaction.request
+                        .adjustmentType === "write_off"
+                    ? "Recover write-off"
+                    : "Recover adjustment"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -639,57 +1155,64 @@ export function WarehouseStock({ data, userId, }: Props) {
           </div>
         </>
       )}
-      {isInitializationOpen && (
+      {/* Warehouse stock initialization */}
+
+      {activeDialog?.type === "initialization" && (
         <WarehouseStockInitializationDialog
           warehouseId={data.warehouse_id}
-          onClose={() => {
-            setIsInitializationOpen(false);
-            refreshStock();
-          }}
+          onClose={handleDialogClose}
           onSuccess={() => {
-            setIsInitializationOpen(false);
-
-            setSuccessMessage(
+            handleOperationSuccess(
               "Warehouse opening stock was successfully initialized.",
             );
-
-            refreshStock();
           }}
         />
       )}
-      {isSupplierReceiptOpen && (
+
+      {/* Supplier receipt */}
+
+      {activeDialog?.type === "receipt" && (
         <WarehouseSupplierReceiptDialog
           data={data}
           userId={userId}
-          onClose={() => {
-            setIsSupplierReceiptOpen(false);
-
-            try {
-              setHasPendingReceipt(
-                loadPendingWarehouseReceipt(
-                  userId,
-                  data.warehouse_id,
-                ) !== null,
-              );
-            } catch (error) {
-              setReceiptRecoveryError(
-                error instanceof Error
-                  ? error.message
-                  : "Unable to check pending receipt.",
-              );
-            }
-
-            refreshStock();
-          }}
+          onClose={handleDialogClose}
           onSuccess={() => {
-            setIsSupplierReceiptOpen(false);
-            setHasPendingReceipt(false);
-
-            setSuccessMessage(
+            handleOperationSuccess(
               "Supplier receipt recorded successfully.",
             );
+          }}
+        />
+      )}
 
-            refreshStock();
+      {/* Physical reconciliation */}
+
+      {activeDialog?.type === "reconciliation" && (
+        <WarehouseReconciliationDialog
+          warehouseId={data.warehouse_id}
+          userId={userId}
+          onClose={handleDialogClose}
+          onSuccess={() => {
+            handleOperationSuccess(
+              "Warehouse stock reconciliation completed successfully.",
+            );
+          }}
+        />
+      )}
+
+      {/* Manual adjustment and write-off */}
+
+      {activeDialog?.type === "adjustment" && (
+        <WarehouseAdjustmentDialog
+          data={data}
+          userId={userId}
+          initialAdjustmentType={
+            activeDialog.adjustmentType
+          }
+          onClose={handleDialogClose}
+          onSuccess={() => {
+            handleOperationSuccess(
+              "Warehouse stock adjustment recorded successfully.",
+            );
           }}
         />
       )}
