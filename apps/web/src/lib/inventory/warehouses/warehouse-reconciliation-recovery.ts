@@ -8,46 +8,12 @@ import { validateWarehouseReconciliationSnapshot } from "./warehouse-reconciliat
 
 import { isWarehouseReceiptPackagingSnapshot } from "./warehouse-receipt-packaging";
 
-const STORAGE_PREFIX = "brewtracker:warehouse-reconciliation-transaction:v1";
+import { withWarehouseTransactionLock } from "./warehouse-transaction-lock";
 
-// ============================================================
-// Storage key
-// ============================================================
-
-function getStorageKey(userId: string, warehouseId: string): string {
-  validateWarehouseStockUuid(userId, "User");
-  validateWarehouseStockUuid(warehouseId, "Warehouse");
-
-  return `${STORAGE_PREFIX}:${userId}:${warehouseId}`;
-}
-
-// ============================================================
-// Cross-tab transaction locking
-// ============================================================
-
-async function withPendingTransactionLock<T>(
-  storageKey: string,
-  operation: () => T,
-): Promise<T> {
-  if (
-    typeof navigator === "undefined" ||
-    !navigator.locks ||
-    typeof navigator.locks.request !== "function"
-  ) {
-    throw new Error(
-      "Secure warehouse transaction recovery is not " +
-        "supported by this browser or connection. " +
-        "Use a supported browser over HTTPS before " +
-        "starting another transaction.",
-    );
-  }
-
-  return navigator.locks.request(
-    `${storageKey}:lock`,
-    { mode: "exclusive" },
-    operation,
-  );
-}
+import {
+  getWarehouseTransactionStorageKey,
+  hasPendingWarehouseReceipt,
+} from "./warehouse-transaction-storage";
 
 // ============================================================
 // Stored request validation
@@ -160,7 +126,7 @@ export function loadPendingWarehouseTransaction(
   userId: string,
   warehouseId: string,
 ): PendingWarehouseReconciliationTransaction | null {
-  const key = getStorageKey(userId, warehouseId);
+  const key = getWarehouseTransactionStorageKey(userId, warehouseId);
 
   const storedValue = window.localStorage.getItem(key);
 
@@ -188,13 +154,13 @@ export async function savePendingWarehouseTransaction(
   warehouseId: string,
   transaction: PendingWarehouseReconciliationTransaction,
 ): Promise<void> {
-  const key = getStorageKey(userId, warehouseId);
+  const key = getWarehouseTransactionStorageKey(userId, warehouseId);
 
   parsePendingTransaction(transaction, warehouseId);
 
   const serializedTransaction = JSON.stringify(transaction);
 
-  await withPendingTransactionLock(key, () => {
+  await withWarehouseTransactionLock(userId, warehouseId, () => {
     const existing = loadPendingWarehouseTransaction(userId, warehouseId);
 
     if (existing) {
@@ -206,6 +172,13 @@ export async function savePendingWarehouseTransaction(
       }
 
       return;
+    }
+
+    if (hasPendingWarehouseReceipt(userId, warehouseId)) {
+      throw new Error(
+        "An unresolved supplier receipt exists for this warehouse. " +
+          "Resolve it before starting another transaction.",
+      );
     }
 
     window.localStorage.setItem(key, serializedTransaction);
@@ -221,11 +194,11 @@ export async function clearPendingWarehouseTransaction(
   warehouseId: string,
   idempotencyKey: string,
 ): Promise<void> {
-  const key = getStorageKey(userId, warehouseId);
+  const key = getWarehouseTransactionStorageKey(userId, warehouseId);
 
   validateWarehouseStockUuid(idempotencyKey, "Idempotency key");
 
-  await withPendingTransactionLock(key, () => {
+  await withWarehouseTransactionLock(userId, warehouseId, () => {
     const existing = loadPendingWarehouseTransaction(userId, warehouseId);
 
     if (!existing) {

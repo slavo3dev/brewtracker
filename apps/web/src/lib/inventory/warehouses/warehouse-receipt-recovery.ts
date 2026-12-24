@@ -1,35 +1,31 @@
-import type {
-  RecordWarehouseSupplierReceiptInput,
-} from "./warehouse-stock.types";
+import type { RecordWarehouseSupplierReceiptInput } from "./warehouse-stock.types";
+
+import { isWarehouseReceiptPackagingSnapshot } from "./warehouse-receipt-packaging";
+
+import { withWarehouseTransactionLock } from "./warehouse-transaction-lock";
 
 import {
-  isWarehouseReceiptPackagingSnapshot,
-} from "./warehouse-receipt-packaging";
+  getWarehouseReceiptStorageKey,
+  hasPendingWarehouseTransaction,
+} from "./warehouse-transaction-storage";
 
-const STORAGE_PREFIX =
-  "brewtracker:warehouse-supplier-receipt:v1";
-
-function getStorageKey(
-  userId: string,
-  warehouseId: string,
-): string {
-  return `${STORAGE_PREFIX}:${userId}:${warehouseId}`;
-}
+// ============================================================
+// Load pending supplier receipt
+// ============================================================
 
 export function loadPendingWarehouseReceipt(
   userId: string,
   warehouseId: string,
 ): RecordWarehouseSupplierReceiptInput | null {
-  const raw = localStorage.getItem(
-    getStorageKey(userId, warehouseId),
-  );
+  const key = getWarehouseReceiptStorageKey(userId, warehouseId);
+
+  const raw = window.localStorage.getItem(key);
 
   if (raw === null) {
     return null;
   }
 
-  const request = JSON.parse(raw) as
-    RecordWarehouseSupplierReceiptInput;
+  const request = JSON.parse(raw) as RecordWarehouseSupplierReceiptInput;
 
   if (
     !request ||
@@ -47,61 +43,79 @@ export function loadPendingWarehouseReceipt(
         typeof item.productId === "string" &&
         typeof item.issueQuantity === "string" &&
         typeof item.looseQuantity === "string" &&
-        (
-          item.expectedPackaging === undefined ||
-          isWarehouseReceiptPackagingSnapshot(
-            item.expectedPackaging,
-          )
-        ),
+        (item.expectedPackaging === undefined ||
+          isWarehouseReceiptPackagingSnapshot(item.expectedPackaging)),
     )
   ) {
     throw new Error(
-      "The saved supplier receipt is invalid. Contact your administrator before recording another receipt.",
+      "The saved supplier receipt is invalid. " +
+        "Contact your administrator before recording another receipt.",
     );
   }
 
   return request;
 }
 
-export function savePendingWarehouseReceipt(
+// ============================================================
+// Save pending supplier receipt
+// ============================================================
+
+export async function savePendingWarehouseReceipt(
   userId: string,
   request: RecordWarehouseSupplierReceiptInput,
-): void {
-  const existing = loadPendingWarehouseReceipt(
-    userId,
-    request.warehouseId,
-  );
+): Promise<void> {
+  const warehouseId = request.warehouseId;
 
-  if (
-    existing &&
-    JSON.stringify(existing) !== JSON.stringify(request)
-  ) {
-    throw new Error(
-      "An unresolved supplier receipt already exists for this warehouse.",
-    );
-  }
+  const key = getWarehouseReceiptStorageKey(userId, warehouseId);
 
-  localStorage.setItem(
-    getStorageKey(userId, request.warehouseId),
-    JSON.stringify(request),
-  );
+  const serializedRequest = JSON.stringify(request);
+
+  await withWarehouseTransactionLock(userId, warehouseId, () => {
+    const existing = loadPendingWarehouseReceipt(userId, warehouseId);
+
+    if (existing) {
+      if (JSON.stringify(existing) !== serializedRequest) {
+        throw new Error(
+          "An unresolved supplier receipt already exists for this warehouse.",
+        );
+      }
+
+      return;
+    }
+
+    if (hasPendingWarehouseTransaction(userId, warehouseId)) {
+      throw new Error(
+        "An unresolved warehouse transaction exists. " +
+          "Resolve it before recording another supplier receipt.",
+      );
+    }
+
+    window.localStorage.setItem(key, serializedRequest);
+  });
 }
 
-export function clearPendingWarehouseReceipt(
+// ============================================================
+// Clear resolved supplier receipt
+// ============================================================
+
+export async function clearPendingWarehouseReceipt(
   userId: string,
   warehouseId: string,
   idempotencyKey: string,
-): void {
-  const existing = loadPendingWarehouseReceipt(
-    userId,
-    warehouseId,
-  );
+): Promise<void> {
+  const key = getWarehouseReceiptStorageKey(userId, warehouseId);
 
-  if (
-    existing?.idempotencyKey === idempotencyKey
-  ) {
-    localStorage.removeItem(
-      getStorageKey(userId, warehouseId),
-    );
-  }
+  await withWarehouseTransactionLock(userId, warehouseId, () => {
+    const existing = loadPendingWarehouseReceipt(userId, warehouseId);
+
+    if (!existing) {
+      return;
+    }
+
+    if (existing.idempotencyKey !== idempotencyKey) {
+      throw new Error("The pending supplier receipt has changed.");
+    }
+
+    window.localStorage.removeItem(key);
+  });
 }

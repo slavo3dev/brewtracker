@@ -34,9 +34,7 @@ import {
   clearPendingWarehouseReceipt,
 } from "@/lib/inventory/warehouses/warehouse-receipt-recovery";
 
-import {
-  createWarehouseReceiptPackagingSnapshot,
-} from "@/lib/inventory/warehouses/warehouse-receipt-packaging";
+import { createWarehouseReceiptPackagingSnapshot } from "@/lib/inventory/warehouses/warehouse-receipt-packaging";
 
 type Props = {
   data: WarehouseStockOverview;
@@ -63,12 +61,9 @@ function formatQuantity(quantity: number): string {
 // ============================================================
 
 function toLocalDateTime(date: Date): string {
-  const pad = (value: number) =>
-    String(value).padStart(2, "0");
+  const pad = (value: number) => String(value).padStart(2, "0");
 
-  const milliseconds = String(
-    date.getMilliseconds(),
-  ).padStart(3, "0");
+  const milliseconds = String(date.getMilliseconds()).padStart(3, "0");
 
   return (
     `${date.getFullYear()}-` +
@@ -182,15 +177,9 @@ export function WarehouseSupplierReceiptDialog({
 
   const [retryRequired, setRetryRequired] = useState(false);
 
-  const [
-    isRecoveryLoading,
-    setIsRecoveryLoading,
-  ] = useState(true);
+  const [isRecoveryLoading, setIsRecoveryLoading] = useState(true);
 
-  const [
-    recoveryBlocked,
-    setRecoveryBlocked,
-  ] = useState(false);
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
 
   // ==========================================================
   // Open native dialog
@@ -212,11 +201,7 @@ export function WarehouseSupplierReceiptDialog({
 
   useEffect(() => {
     try {
-      const pending =
-        loadPendingWarehouseReceipt(
-          userId,
-          data.warehouse_id,
-        );
+      const pending = loadPendingWarehouseReceipt(userId, data.warehouse_id);
 
       if (!pending) {
         return;
@@ -227,11 +212,7 @@ export function WarehouseSupplierReceiptDialog({
       setSupplierName(pending.supplierName);
       setDeliveryReference(pending.deliveryReference);
 
-      setReceivedAt(
-        toLocalDateTime(
-          new Date(pending.receivedAt),
-        ),
-      );
+      setReceivedAt(toLocalDateTime(new Date(pending.receivedAt)));
 
       setNotes(pending.notes);
       setItems(pending.items);
@@ -370,11 +351,7 @@ export function WarehouseSupplierReceiptDialog({
   // ==========================================================
 
   function closeDialog() {
-    if (
-      submittingRef.current ||
-      isSubmitting ||
-      isResolving
-    ) {
+    if (submittingRef.current || isSubmitting || isResolving) {
       return;
     }
 
@@ -397,16 +374,10 @@ export function WarehouseSupplierReceiptDialog({
   // Record supplier receipt
   // ==========================================================
 
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (
-      submittingRef.current ||
-      isRecoveryLoading ||
-      recoveryBlocked
-    ) {
+    if (submittingRef.current || isRecoveryLoading || recoveryBlocked) {
       return;
     }
 
@@ -418,12 +389,8 @@ export function WarehouseSupplierReceiptDialog({
       if (!request) {
         const receivedDate = new Date(receivedAt);
 
-        if (
-          Number.isNaN(receivedDate.getTime())
-        ) {
-          throw new Error(
-            "Enter a valid delivery date and time.",
-          );
+        if (Number.isNaN(receivedDate.getTime())) {
+          throw new Error("Enter a valid delivery date and time.");
         }
 
         request = {
@@ -436,8 +403,7 @@ export function WarehouseSupplierReceiptDialog({
 
           items: items.map((item) => {
             const product = data.products.find(
-              (product) =>
-                product.product_id === item.productId,
+              (product) => product.product_id === item.productId,
             );
 
             if (!product) {
@@ -450,9 +416,7 @@ export function WarehouseSupplierReceiptDialog({
               ...item,
 
               expectedPackaging:
-                createWarehouseReceiptPackagingSnapshot(
-                  product,
-                ),
+                createWarehouseReceiptPackagingSnapshot(product),
             };
           }),
         };
@@ -467,10 +431,7 @@ export function WarehouseSupplierReceiptDialog({
       // Persist before sending anything
       // to the server.
 
-      savePendingWarehouseReceipt(
-        userId,
-        request,
-      );
+      await savePendingWarehouseReceipt(userId, request);
 
       requestRef.current = request;
     } catch (error) {
@@ -487,10 +448,7 @@ export function WarehouseSupplierReceiptDialog({
     setIsSubmitting(true);
 
     try {
-      const result =
-        await recordWarehouseSupplierReceiptAction(
-          request,
-        );
+      const result = await recordWarehouseSupplierReceiptAction(request);
 
       if (!result.success) {
         setRetryRequired(true);
@@ -502,7 +460,7 @@ export function WarehouseSupplierReceiptDialog({
       // The database has confirmed success.
       // Remove only the matching request.
 
-      clearPendingWarehouseReceipt(
+      await clearPendingWarehouseReceipt(
         userId,
         request.warehouseId,
         request.idempotencyKey,
@@ -526,11 +484,7 @@ export function WarehouseSupplierReceiptDialog({
   }
 
   async function handleResolvePendingReceipt() {
-    if (
-      submittingRef.current ||
-      isRecoveryLoading ||
-      recoveryBlocked
-    ) {
+    if (submittingRef.current || isRecoveryLoading || recoveryBlocked) {
       return;
     }
 
@@ -557,18 +511,17 @@ export function WarehouseSupplierReceiptDialog({
     setError(null);
 
     try {
-      const result =
-        await resolveWarehouseSupplierReceiptAction({
-          warehouseId: request.warehouseId,
-          idempotencyKey: request.idempotencyKey,
-        });
+      const result = await resolveWarehouseSupplierReceiptAction({
+        warehouseId: request.warehouseId,
+        idempotencyKey: request.idempotencyKey,
+      });
 
       if (!result.success) {
         setError(result.error);
         return;
       }
 
-      clearPendingWarehouseReceipt(
+      await clearPendingWarehouseReceipt(
         userId,
         request.warehouseId,
         request.idempotencyKey,
@@ -1084,7 +1037,7 @@ export function WarehouseSupplierReceiptDialog({
                   : "Resolve pending receipt"}
               </button>
             )}
-            
+
             <button
               type="button"
               onClick={closeDialog}
