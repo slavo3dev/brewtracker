@@ -142,11 +142,18 @@ function getReceiptQuantity(
 // ============================================================
 
 export function WarehouseSupplierReceiptDialog({
-  data,
+  data: currentData,
   userId,
   onClose,
   onSuccess,
 }: Props) {
+  // Preserve the product packaging configuration
+  // used when entering supplier receipt quantities.
+  //
+  // The database rejects outdated packaging
+  // snapshots before recording a new receipt.
+  const [data] = useState(() => currentData);
+
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const submittingRef = useRef(false);

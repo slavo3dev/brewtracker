@@ -154,13 +154,21 @@ function getAdjustmentCalculation(
 // ============================================================
 
 export function WarehouseAdjustmentDialog({
-  data,
+  data: currentData,
   userId,
   initialAdjustmentType = "positive_adjustment",
   initialProductId = "",
   onClose,
   onSuccess,
 }: Props) {
+  // Preserve the stock and packaging information
+  // presented when the adjustment dialog was opened.
+  //
+  // The database validates this snapshot against
+  // the current inventory state before recording
+  // a new transaction.
+  const [data] = useState(() => currentData);
+
   const warehouseId = data.warehouse_id;
 
   const dialogRef = useRef<HTMLDialogElement>(null);
