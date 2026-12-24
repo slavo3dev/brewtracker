@@ -39,6 +39,10 @@ import {
   getWarehouseHistory,
 } from "@/lib/inventory/warehouses/warehouse-history.service";
 
+import {
+  getWarehouseMachines,
+} from "@/lib/inventory/warehouses/warehouse-machines.service";
+
 type Props = {
   params: Promise<{
     warehouseId: string;
@@ -89,6 +93,7 @@ export default async function WarehouseDetailsPage({
     stockData,
     movementsData,
     historyData,
+    machinesData,
   ] = await Promise.all([
     getWarehouseRegions(),
 
@@ -109,6 +114,10 @@ export default async function WarehouseDetailsPage({
           historyFilters,
         )
       : Promise.resolve(null),
+
+    activeTab === "machines"
+      ? getWarehouseMachines(warehouseId)
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -126,6 +135,7 @@ export default async function WarehouseDetailsPage({
         movementFilters={movementFilters}
         historyData={historyData}
         historyFilters={historyFilters}
+        machinesData={machinesData}
       />
     </main>
   );

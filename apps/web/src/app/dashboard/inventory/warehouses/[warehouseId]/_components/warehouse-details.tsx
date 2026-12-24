@@ -57,6 +57,14 @@ import type {
   getWarehouseHistory,
 } from "@/lib/inventory/warehouses/warehouse-history.service";
 
+import {
+  WarehouseMachines,
+} from "./warehouse-machines";
+
+import type {
+  Machine,
+} from "@/lib/inventory/machines/machine.types";
+
 type Props = {
   warehouse: Details;
   regions: string[];
@@ -78,6 +86,7 @@ type Props = {
     > | null;
 
   historyFilters: WarehouseHistoryFilters;
+  machinesData: Machine[] | null;
 };
 
 export function WarehouseDetails({
@@ -93,6 +102,7 @@ export function WarehouseDetails({
   movementFilters,
   historyData,
   historyFilters,
+  machinesData,
 }: Props) {
   const router = useRouter();
 
@@ -295,6 +305,14 @@ export function WarehouseDetails({
             products={stockData.products}
             filters={movementFilters}
             data={movementsData}
+          />
+        )}
+
+      {activeTab === "machines" &&
+        machinesData !== null && (
+          <WarehouseMachines
+            key={warehouse.id}
+            machines={machinesData}
           />
         )}
 

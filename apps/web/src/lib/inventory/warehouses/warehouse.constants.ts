@@ -79,7 +79,7 @@ export const WAREHOUSE_DETAILS_TABS = [
   {
     id: "machines",
     label: "Machines",
-    enabled: false,
+    enabled: true,
   },
   {
     id: "history",
