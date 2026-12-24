@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import {
   getWarehouseReconciliationPreviewAction,
@@ -19,9 +13,7 @@ import {
   validateWarehouseReconciliationInput,
 } from "@/lib/inventory/warehouses/warehouse-reconciliation.validation";
 
-import {
-  parseWarehouseStockQuantity,
-} from "@/lib/inventory/warehouses/warehouse-product.validation";
+import { parseWarehouseStockQuantity } from "@/lib/inventory/warehouses/warehouse-product.validation";
 
 import {
   loadPendingWarehouseTransaction,
@@ -29,9 +21,7 @@ import {
   clearPendingWarehouseTransaction,
 } from "@/lib/inventory/warehouses/warehouse-reconciliation-recovery";
 
-import {
-  WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH,
-} from "@/lib/inventory/warehouses/warehouse-reconciliation.constants";
+import { WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH } from "@/lib/inventory/warehouses/warehouse-reconciliation.constants";
 
 import type {
   ConfirmWarehouseReconciliationInput,
@@ -129,14 +119,13 @@ export function WarehouseReconciliationDialog({
 
   const submittingRef = useRef(false);
 
-  const requestRef =
-    useRef<ConfirmWarehouseReconciliationInput | null>(null);
+  const requestRef = useRef<ConfirmWarehouseReconciliationInput | null>(null);
 
-  const [preview, setPreview] =
-    useState<WarehouseReconciliationPreview | null>(null);
+  const [preview, setPreview] = useState<WarehouseReconciliationPreview | null>(
+    null,
+  );
 
-  const [entries, setEntries] =
-    useState<CountEntries>({});
+  const [entries, setEntries] = useState<CountEntries>({});
 
   const [notes, setNotes] = useState("");
 
@@ -145,14 +134,12 @@ export function WarehouseReconciliationDialog({
   const [isLoading, setIsLoading] = useState(true);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
-  const [isResolving, setIsResolving] =
-  useState(false);
+
+  const [isResolving, setIsResolving] = useState(false);
 
   const [retryRequired, setRetryRequired] = useState(false);
 
-  const [recoveryBlocked, setRecoveryBlocked] =
-    useState(false);
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
 
   const [recoveredRequest, setRecoveredRequest] =
     useState<ConfirmWarehouseReconciliationInput | null>(null);
@@ -189,10 +176,7 @@ export function WarehouseReconciliationDialog({
       setError(null);
 
       try {
-        const pending = loadPendingWarehouseTransaction(
-          userId,
-          warehouseId,
-        );
+        const pending = loadPendingWarehouseTransaction(userId, warehouseId);
 
         if (pending) {
           if (pending.type !== "reconciliation") {
@@ -209,9 +193,7 @@ export function WarehouseReconciliationDialog({
 
           setRecoveredRequest(pending.request);
 
-          setEntries(
-            createRecoveredEntries(pending.request.items),
-          );
+          setEntries(createRecoveredEntries(pending.request.items));
 
           setNotes(pending.request.notes);
           setConfirmed(true);
@@ -240,9 +222,7 @@ export function WarehouseReconciliationDialog({
 
       try {
         const result =
-          await getWarehouseReconciliationPreviewAction(
-            warehouseId,
-          );
+          await getWarehouseReconciliationPreviewAction(warehouseId);
 
         if (cancelled) {
           return;
@@ -255,9 +235,7 @@ export function WarehouseReconciliationDialog({
 
         setPreview(result.preview);
 
-        setEntries(
-          createEmptyEntries(result.preview),
-        );
+        setEntries(createEmptyEntries(result.preview));
       } catch (error) {
         if (!cancelled) {
           setError(
@@ -295,10 +273,7 @@ export function WarehouseReconciliationDialog({
       return {
         product,
         entry,
-        calculation: getProductCalculation(
-          product,
-          entry,
-        ),
+        calculation: getProductCalculation(product, entry),
       };
     });
   }, [preview, entries]);
@@ -308,9 +283,7 @@ export function WarehouseReconciliationDialog({
   // ==========================================================
 
   const statistics = useMemo(() => {
-    const countedRows = rows.filter(
-      (row) => row.calculation !== null,
-    );
+    const countedRows = rows.filter((row) => row.calculation !== null);
 
     const discrepancyRows = countedRows.filter(
       (row) => row.calculation?.hasDiscrepancy,
@@ -321,19 +294,16 @@ export function WarehouseReconciliationDialog({
 
       countedProducts: countedRows.length,
 
-      matchingProducts:
-        countedRows.length - discrepancyRows.length,
+      matchingProducts: countedRows.length - discrepancyRows.length,
 
       discrepancyProducts: discrepancyRows.length,
 
       positiveDiscrepancies: discrepancyRows.filter(
-        (row) =>
-          (row.calculation?.adjustmentQuantity ?? 0) > 0,
+        (row) => (row.calculation?.adjustmentQuantity ?? 0) > 0,
       ).length,
 
       negativeDiscrepancies: discrepancyRows.filter(
-        (row) =>
-          (row.calculation?.adjustmentQuantity ?? 0) < 0,
+        (row) => (row.calculation?.adjustmentQuantity ?? 0) < 0,
       ).length,
     };
   }, [rows]);
@@ -354,8 +324,7 @@ export function WarehouseReconciliationDialog({
 
     return (
       reason.length > 0 &&
-      reason.length <=
-        WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH
+      reason.length <= WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH
     );
   });
 
@@ -364,26 +333,20 @@ export function WarehouseReconciliationDialog({
     !isSubmitting &&
     !isResolving &&
     !recoveryBlocked &&
-    (
-      retryRequired
-        ? requestRef.current !== null
-        : preview !== null &&
-          statistics.totalProducts > 0 &&
-          statistics.countedProducts ===
-            statistics.totalProducts &&
-          allReasonsProvided &&
-          notes.trim().length <= 2000 &&
-          confirmed
-    );
+    (retryRequired
+      ? requestRef.current !== null
+      : preview !== null &&
+        statistics.totalProducts > 0 &&
+        statistics.countedProducts === statistics.totalProducts &&
+        allReasonsProvided &&
+        notes.trim().length <= 2000 &&
+        confirmed);
 
   // ==========================================================
   // Update physical count
   // ==========================================================
 
-  function updateCount(
-    productId: string,
-    countedQuantity: string,
-  ) {
+  function updateCount(productId: string, countedQuantity: string) {
     if (formLocked) {
       return;
     }
@@ -404,10 +367,7 @@ export function WarehouseReconciliationDialog({
   // Update discrepancy reason
   // ==========================================================
 
-  function updateReason(
-    productId: string,
-    reason: string,
-  ) {
+  function updateReason(productId: string, reason: string) {
     if (formLocked) {
       return;
     }
@@ -418,8 +378,7 @@ export function WarehouseReconciliationDialog({
       ...current,
 
       [productId]: {
-        countedQuantity:
-          current[productId]?.countedQuantity ?? "",
+        countedQuantity: current[productId]?.countedQuantity ?? "",
 
         reason,
       },
@@ -457,10 +416,7 @@ export function WarehouseReconciliationDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (
-      submittingRef.current ||
-      !canSubmit
-    ) {
+    if (submittingRef.current || !canSubmit) {
       return;
     }
 
@@ -477,9 +433,7 @@ export function WarehouseReconciliationDialog({
 
       if (!request) {
         if (!preview) {
-          throw new Error(
-            "The reconciliation preview is unavailable.",
-          );
+          throw new Error("The reconciliation preview is unavailable.");
         }
 
         request = {
@@ -494,41 +448,28 @@ export function WarehouseReconciliationDialog({
           items: rows.map(({ product, entry, calculation }) => ({
             productId: product.product_id,
 
-            countedQuantity:
-              entry?.countedQuantity ?? "",
+            countedQuantity: entry?.countedQuantity ?? "",
 
-            reason: calculation?.hasDiscrepancy
-              ? entry?.reason ?? ""
-              : "",
+            reason: calculation?.hasDiscrepancy ? (entry?.reason ?? "") : "",
           })),
         };
 
-        validateWarehouseReconciliationInput(
-          request,
-          preview,
-        );
+        validateWarehouseReconciliationInput(request, preview);
 
         // Persist the original request before contacting
         // the server.
 
-        savePendingWarehouseTransaction(
-          userId,
-          warehouseId,
-          {
-            type: "reconciliation",
-            request,
-          },
-        );
+        await savePendingWarehouseTransaction(userId, warehouseId, {
+          type: "reconciliation",
+          request,
+        });
 
         requestRef.current = request;
 
         setRecoveredRequest(request);
       }
 
-      const result =
-        await confirmWarehouseReconciliationAction(
-          request,
-        );
+      const result = await confirmWarehouseReconciliationAction(request);
 
       if (!result.success) {
         setRetryRequired(true);
@@ -538,7 +479,7 @@ export function WarehouseReconciliationDialog({
 
       // Clear only the successfully confirmed request.
 
-      clearPendingWarehouseTransaction(
+      await clearPendingWarehouseTransaction(
         userId,
         warehouseId,
         request.idempotencyKey,
@@ -574,11 +515,7 @@ export function WarehouseReconciliationDialog({
   async function handleResolvePendingTransaction() {
     const request = requestRef.current;
 
-    if (
-      submittingRef.current ||
-      !retryRequired ||
-      !request
-    ) {
+    if (submittingRef.current || !retryRequired || !request) {
       return;
     }
 
@@ -599,21 +536,20 @@ export function WarehouseReconciliationDialog({
     setError(null);
 
     try {
-      const result =
-        await resolveWarehouseReconciliationTransactionAction({
-          warehouseId: request.warehouseId,
+      const result = await resolveWarehouseReconciliationTransactionAction({
+        warehouseId: request.warehouseId,
 
-          idempotencyKey: request.idempotencyKey,
+        idempotencyKey: request.idempotencyKey,
 
-          transactionType: "reconciliation",
-        });
+        transactionType: "reconciliation",
+      });
 
       if (!result.success) {
         setError(result.error);
         return;
       }
 
-      clearPendingWarehouseTransaction(
+      await clearPendingWarehouseTransaction(
         userId,
         warehouseId,
         request.idempotencyKey,
@@ -640,7 +576,7 @@ export function WarehouseReconciliationDialog({
         error instanceof Error
           ? error.message
           : "Unable to establish the reconciliation outcome. " +
-            "The original request remains saved.",
+              "The original request remains saved.",
       );
     } finally {
       submittingRef.current = false;
@@ -672,8 +608,7 @@ export function WarehouseReconciliationDialog({
             </h2>
 
             <p className="mt-1 text-sm text-steam-400">
-              {preview?.warehouse_name ??
-                "Warehouse inventory"}
+              {preview?.warehouse_name ?? "Warehouse inventory"}
             </p>
           </div>
 
@@ -715,26 +650,19 @@ export function WarehouseReconciliationDialog({
               </h3>
 
               <p className="text-sm text-steam-300">
-                The original physical counts and transaction
-                identifier have been preserved. Retry this
-                request without changing its values.
+                The original physical counts and transaction identifier have
+                been preserved. Retry this request without changing its values.
               </p>
 
               <dl className="space-y-2 text-sm">
                 <div>
-                  <dt className="text-steam-400">
-                    Products counted
-                  </dt>
+                  <dt className="text-steam-400">Products counted</dt>
 
-                  <dd>
-                    {recoveredRequest.items.length}
-                  </dd>
+                  <dd>{recoveredRequest.items.length}</dd>
                 </div>
 
                 <div>
-                  <dt className="text-steam-400">
-                    Transaction reference
-                  </dt>
+                  <dt className="text-steam-400">Transaction reference</dt>
 
                   <dd className="break-all font-mono text-xs">
                     {recoveredRequest.idempotencyKey}
@@ -753,9 +681,7 @@ export function WarehouseReconciliationDialog({
                         Product: {item.productId}
                       </p>
 
-                      <p className="mt-1">
-                        Counted: {item.countedQuantity}
-                      </p>
+                      <p className="mt-1">Counted: {item.countedQuantity}</p>
 
                       {item.reason && (
                         <p className="mt-1 text-steam-300">
@@ -774,11 +700,10 @@ export function WarehouseReconciliationDialog({
           {preview && (
             <>
               <div className="rounded-xl border border-steam-700 bg-steam-800/50 p-4 text-sm text-steam-300">
-                Count every listed product, including products
-                with zero stock. Enter the actual physical
-                quantity in its base unit. A reason is required
-                whenever the physical count differs from the
-                expected balance.
+                Count every listed product, including products with zero stock.
+                Enter the actual physical quantity in its base unit. A reason is
+                required whenever the physical count differs from the expected
+                balance.
               </div>
 
               {/* Statistics */}
@@ -810,9 +735,7 @@ export function WarehouseReconciliationDialog({
                     key={statistic.label}
                     className="rounded-xl border border-steam-700 bg-steam-800/50 p-4"
                   >
-                    <p className="text-xs text-steam-400">
-                      {statistic.label}
-                    </p>
+                    <p className="text-xs text-steam-400">{statistic.label}</p>
 
                     <p
                       className={`mt-1 text-2xl font-semibold ${statistic.className}`}
@@ -831,8 +754,7 @@ export function WarehouseReconciliationDialog({
                     Boolean(entry?.countedQuantity.trim()) &&
                     calculation === null;
 
-                  const adjustment =
-                    calculation?.adjustmentQuantity;
+                  const adjustment = calculation?.adjustmentQuantity;
 
                   return (
                     <div
@@ -843,9 +765,7 @@ export function WarehouseReconciliationDialog({
                         {/* Product information */}
 
                         <div>
-                          <p className="font-medium">
-                            {product.product_name}
-                          </p>
+                          <p className="font-medium">{product.product_name}</p>
 
                           <p className="mt-1 text-xs text-steam-400">
                             SKU: {product.sku}
@@ -878,9 +798,7 @@ export function WarehouseReconciliationDialog({
                           </p>
 
                           <p className="mt-2 font-medium">
-                            {formatQuantity(
-                              product.ledger_balance,
-                            )}{" "}
+                            {formatQuantity(product.ledger_balance)}{" "}
                             {product.base_unit}
                           </p>
                         </div>
@@ -927,9 +845,7 @@ export function WarehouseReconciliationDialog({
                         {/* Difference */}
 
                         <div>
-                          <p className="text-xs text-steam-400">
-                            Difference
-                          </p>
+                          <p className="text-xs text-steam-400">Difference</p>
 
                           <p
                             className={`mt-2 font-semibold ${
@@ -1018,19 +934,16 @@ export function WarehouseReconciliationDialog({
                   type="checkbox"
                   checked={confirmed}
                   disabled={formLocked}
-                  onChange={(event) =>
-                    setConfirmed(event.target.checked)
-                  }
+                  onChange={(event) => setConfirmed(event.target.checked)}
                   className="mt-1 accent-copper-500"
                 />
 
                 <span className="text-sm text-steam-300">
-                  I confirm that every listed product has been
-                  physically counted and that the submitted
-                  quantities and discrepancy reasons are correct.
-                  I understand that confirmation creates an
-                  immutable reconciliation record and any
-                  required inventory movements.
+                  I confirm that every listed product has been physically
+                  counted and that the submitted quantities and discrepancy
+                  reasons are correct. I understand that confirmation creates an
+                  immutable reconciliation record and any required inventory
+                  movements.
                 </span>
               </label>
             </>
@@ -1051,16 +964,10 @@ export function WarehouseReconciliationDialog({
               <button
                 type="button"
                 onClick={handleResolvePendingTransaction}
-                disabled={
-                  isSubmitting ||
-                  isResolving ||
-                  recoveryBlocked
-                }
+                disabled={isSubmitting || isResolving || recoveryBlocked}
                 className="rounded-lg border border-amber-500/40 px-4 py-2 text-sm font-medium text-amber-300 hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isResolving
-                  ? "Resolving..."
-                  : "Resolve pending transaction"}
+                {isResolving ? "Resolving..." : "Resolve pending transaction"}
               </button>
             )}
             <button

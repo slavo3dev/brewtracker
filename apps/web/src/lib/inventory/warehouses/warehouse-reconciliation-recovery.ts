@@ -1,34 +1,20 @@
-import type {
-  PendingWarehouseReconciliationTransaction,
-} from "./warehouse-reconciliation.types";
+import type { PendingWarehouseReconciliationTransaction } from "./warehouse-reconciliation.types";
 
-import {
-  validateWarehouseStockUuid,
-} from "./warehouse-stock.validation";
+import { validateWarehouseStockUuid } from "./warehouse-stock.validation";
 
-import {
-  WAREHOUSE_ADJUSTMENT_TYPES,
-} from "./warehouse-reconciliation.constants";
+import { WAREHOUSE_ADJUSTMENT_TYPES } from "./warehouse-reconciliation.constants";
 
-import {
-  validateWarehouseReconciliationSnapshot,
-} from "./warehouse-reconciliation.validation";
+import { validateWarehouseReconciliationSnapshot } from "./warehouse-reconciliation.validation";
 
-import {
-  isWarehouseReceiptPackagingSnapshot,
-} from "./warehouse-receipt-packaging";
+import { isWarehouseReceiptPackagingSnapshot } from "./warehouse-receipt-packaging";
 
-const STORAGE_PREFIX =
-  "brewtracker:warehouse-reconciliation-transaction:v1";
+const STORAGE_PREFIX = "brewtracker:warehouse-reconciliation-transaction:v1";
 
 // ============================================================
 // Storage key
 // ============================================================
 
-function getStorageKey(
-  userId: string,
-  warehouseId: string,
-): string {
+function getStorageKey(userId: string, warehouseId: string): string {
   validateWarehouseStockUuid(userId, "User");
   validateWarehouseStockUuid(warehouseId, "Warehouse");
 
@@ -36,17 +22,39 @@ function getStorageKey(
 }
 
 // ============================================================
+// Cross-tab transaction locking
+// ============================================================
+
+async function withPendingTransactionLock<T>(
+  storageKey: string,
+  operation: () => T,
+): Promise<T> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.locks ||
+    typeof navigator.locks.request !== "function"
+  ) {
+    throw new Error(
+      "Secure warehouse transaction recovery is not " +
+        "supported by this browser or connection. " +
+        "Use a supported browser over HTTPS before " +
+        "starting another transaction.",
+    );
+  }
+
+  return navigator.locks.request(
+    `${storageKey}:lock`,
+    { mode: "exclusive" },
+    operation,
+  );
+}
+
+// ============================================================
 // Stored request validation
 // ============================================================
 
-function isRecord(
-  value: unknown,
-): value is Record<string, unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value)
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parsePendingTransaction(
@@ -72,10 +80,7 @@ function parsePendingTransaction(
     throw invalidRequest();
   }
 
-  validateWarehouseStockUuid(
-    request.idempotencyKey,
-    "Idempotency key",
-  );
+  validateWarehouseStockUuid(request.idempotencyKey, "Idempotency key");
 
   // Physical reconciliation
 
@@ -89,9 +94,7 @@ function parsePendingTransaction(
       throw invalidRequest();
     }
 
-    validateWarehouseReconciliationSnapshot(
-      request.snapshotToken,
-    );
+    validateWarehouseReconciliationSnapshot(request.snapshotToken);
 
     const seenProducts = new Set<string>();
 
@@ -106,10 +109,7 @@ function parsePendingTransaction(
         throw invalidRequest();
       }
 
-      validateWarehouseStockUuid(
-        item.productId,
-        "Product",
-      );
+      validateWarehouseStockUuid(item.productId, "Product");
 
       const productId = item.productId.toLowerCase();
 
@@ -139,17 +139,12 @@ function parsePendingTransaction(
       request.expectedBalance < 0 ||
       typeof request.reason !== "string" ||
       !request.reason.trim() ||
-      !isWarehouseReceiptPackagingSnapshot(
-        request.expectedPackaging,
-      )
+      !isWarehouseReceiptPackagingSnapshot(request.expectedPackaging)
     ) {
       throw invalidRequest();
     }
 
-    validateWarehouseStockUuid(
-      request.productId,
-      "Product",
-    );
+    validateWarehouseStockUuid(request.productId, "Product");
 
     return value as PendingWarehouseReconciliationTransaction;
   }
@@ -165,10 +160,7 @@ export function loadPendingWarehouseTransaction(
   userId: string,
   warehouseId: string,
 ): PendingWarehouseReconciliationTransaction | null {
-  const key = getStorageKey(
-    userId,
-    warehouseId,
-  );
+  const key = getStorageKey(userId, warehouseId);
 
   const storedValue = window.localStorage.getItem(key);
 
@@ -181,96 +173,69 @@ export function loadPendingWarehouseTransaction(
   try {
     parsed = JSON.parse(storedValue);
   } catch {
-    throw new Error(
-      "Unable to read the saved warehouse transaction.",
-    );
+    throw new Error("Unable to read the saved warehouse transaction.");
   }
 
-  return parsePendingTransaction(
-    parsed,
-    warehouseId,
-  );
+  return parsePendingTransaction(parsed, warehouseId);
 }
 
 // ============================================================
 // Save pending transaction before submission
 // ============================================================
 
-export function savePendingWarehouseTransaction(
+export async function savePendingWarehouseTransaction(
   userId: string,
   warehouseId: string,
   transaction: PendingWarehouseReconciliationTransaction,
-): void {
-  const key = getStorageKey(
-    userId,
-    warehouseId,
-  );
+): Promise<void> {
+  const key = getStorageKey(userId, warehouseId);
 
-  parsePendingTransaction(
-    transaction,
-    warehouseId,
-  );
+  parsePendingTransaction(transaction, warehouseId);
 
-  const existing = loadPendingWarehouseTransaction(
-    userId,
-    warehouseId,
-  );
+  const serializedTransaction = JSON.stringify(transaction);
 
-  if (existing) {
-    if (
-      JSON.stringify(existing) !==
-      JSON.stringify(transaction)
-    ) {
-      throw new Error(
-        "Another warehouse transaction is awaiting confirmation. " +
-          "Resolve it before starting a new transaction.",
-      );
+  await withPendingTransactionLock(key, () => {
+    const existing = loadPendingWarehouseTransaction(userId, warehouseId);
+
+    if (existing) {
+      if (JSON.stringify(existing) !== serializedTransaction) {
+        throw new Error(
+          "Another warehouse transaction is awaiting confirmation. " +
+            "Resolve it before starting a new transaction.",
+        );
+      }
+
+      return;
     }
 
-    return;
-  }
-
-  window.localStorage.setItem(
-    key,
-    JSON.stringify(transaction),
-  );
+    window.localStorage.setItem(key, serializedTransaction);
+  });
 }
 
 // ============================================================
-// Clear successfully confirmed transaction
+// Clear successfully resolved transaction
 // ============================================================
 
-export function clearPendingWarehouseTransaction(
+export async function clearPendingWarehouseTransaction(
   userId: string,
   warehouseId: string,
   idempotencyKey: string,
-): void {
-  const key = getStorageKey(
-    userId,
-    warehouseId,
-  );
+): Promise<void> {
+  const key = getStorageKey(userId, warehouseId);
 
-  validateWarehouseStockUuid(
-    idempotencyKey,
-    "Idempotency key",
-  );
+  validateWarehouseStockUuid(idempotencyKey, "Idempotency key");
 
-  const existing = loadPendingWarehouseTransaction(
-    userId,
-    warehouseId,
-  );
+  await withPendingTransactionLock(key, () => {
+    const existing = loadPendingWarehouseTransaction(userId, warehouseId);
 
-  if (!existing) {
-    return;
-  }
+    if (!existing) {
+      return;
+    }
 
-  if (
-    existing.request.idempotencyKey !== idempotencyKey
-  ) {
-    throw new Error(
-      "The pending warehouse transaction has changed.",
-    );
-  }
+    if (existing.request.idempotencyKey !== idempotencyKey) {
+      throw new Error("The pending warehouse transaction has changed.");
+    }
 
-  window.localStorage.removeItem(key);
+    window.localStorage.removeItem(key);
+  });
 }

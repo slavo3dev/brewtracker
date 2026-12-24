@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import {
   recordWarehouseAdjustmentAction,
@@ -18,13 +12,9 @@ import {
   validateWarehouseAdjustmentInput,
 } from "@/lib/inventory/warehouses/warehouse-reconciliation.validation";
 
-import {
-  parseWarehouseStockQuantity,
-} from "@/lib/inventory/warehouses/warehouse-product.validation";
+import { parseWarehouseStockQuantity } from "@/lib/inventory/warehouses/warehouse-product.validation";
 
-import {
-  createWarehouseReceiptPackagingSnapshot,
-} from "@/lib/inventory/warehouses/warehouse-receipt-packaging";
+import { createWarehouseReceiptPackagingSnapshot } from "@/lib/inventory/warehouses/warehouse-receipt-packaging";
 
 import {
   loadPendingWarehouseTransaction,
@@ -62,18 +52,14 @@ const quantityFormatter = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 3,
 });
 
-const ADJUSTMENT_DESCRIPTIONS: Record<
-  WarehouseAdjustmentType,
-  string
-> = {
+const ADJUSTMENT_DESCRIPTIONS: Record<WarehouseAdjustmentType, string> = {
   positive_adjustment:
     "Increase warehouse stock to correct an inventory discrepancy.",
 
   negative_adjustment:
     "Decrease warehouse stock to correct an inventory discrepancy.",
 
-  write_off:
-    "Remove damaged, expired, lost or otherwise unusable stock.",
+  write_off: "Remove damaged, expired, lost or otherwise unusable stock.",
 };
 
 function formatQuantity(quantity: number): string {
@@ -124,11 +110,7 @@ function getAdjustmentCalculation(
   quantity: string,
   adjustmentType: WarehouseAdjustmentType,
 ): WarehouseAdjustmentCalculation | null {
-  if (
-    !product ||
-    product.on_hand_quantity === null ||
-    !quantity.trim()
-  ) {
+  if (!product || product.on_hand_quantity === null || !quantity.trim()) {
     return null;
   }
 
@@ -175,16 +157,13 @@ export function WarehouseAdjustmentDialog({
 
   const submittingRef = useRef(false);
 
-  const requestRef =
-    useRef<RecordWarehouseAdjustmentInput | null>(null);
+  const requestRef = useRef<RecordWarehouseAdjustmentInput | null>(null);
 
-  const [adjustmentType, setAdjustmentType] =
-    useState<WarehouseAdjustmentType>(
-      initialAdjustmentType,
-    );
+  const [adjustmentType, setAdjustmentType] = useState<WarehouseAdjustmentType>(
+    initialAdjustmentType,
+  );
 
-  const [productId, setProductId] =
-    useState(initialProductId);
+  const [productId, setProductId] = useState(initialProductId);
 
   const [quantity, setQuantity] = useState("");
 
@@ -192,26 +171,20 @@ export function WarehouseAdjustmentDialog({
 
   const [confirmed, setConfirmed] = useState(false);
 
-  const [isRecoveryLoading, setIsRecoveryLoading] =
-    useState(true);
+  const [isRecoveryLoading, setIsRecoveryLoading] = useState(true);
 
-  const [isSubmitting, setIsSubmitting] =
-    useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [retryRequired, setRetryRequired] =
-    useState(false);
+  const [retryRequired, setRetryRequired] = useState(false);
 
-  const [recoveryBlocked, setRecoveryBlocked] =
-    useState(false);
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false);
 
   const [recoveredRequest, setRecoveredRequest] =
     useState<RecordWarehouseAdjustmentInput | null>(null);
 
-  const [error, setError] =
-    useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const [isResolving, setIsResolving] =
-    useState(false);
+  const [isResolving, setIsResolving] = useState(false);
 
   // ==========================================================
   // Open native dialog
@@ -237,10 +210,7 @@ export function WarehouseAdjustmentDialog({
 
   useEffect(() => {
     try {
-      const pending = loadPendingWarehouseTransaction(
-        userId,
-        warehouseId,
-      );
+      const pending = loadPendingWarehouseTransaction(userId, warehouseId);
 
       if (!pending) {
         return;
@@ -299,17 +269,12 @@ export function WarehouseAdjustmentDialog({
 
   const recoveredProduct = recoveredRequest
     ? data.products.find(
-        (product) =>
-          product.product_id === recoveredRequest.productId,
+        (product) => product.product_id === recoveredRequest.productId,
       )
     : undefined;
 
   const calculation = useMemo(() => {
-    return getAdjustmentCalculation(
-      selectedProduct,
-      quantity,
-      adjustmentType,
-    );
+    return getAdjustmentCalculation(selectedProduct, quantity, adjustmentType);
   }, [selectedProduct, quantity, adjustmentType]);
 
   const recoveredCalculation = useMemo(() => {
@@ -321,8 +286,7 @@ export function WarehouseAdjustmentDialog({
       const parsedQuantity = parseWarehouseStockQuantity(
         recoveredRequest.quantity,
         "Adjustment quantity",
-        recoveredRequest.expectedPackaging
-          .allows_partial_base_unit,
+        recoveredRequest.expectedPackaging.allows_partial_base_unit,
       );
 
       return calculateWarehouseAdjustment(
@@ -344,8 +308,7 @@ export function WarehouseAdjustmentDialog({
     : selectedProduct?.base_unit;
 
   const isOperational =
-    data.warehouse_status === "active" &&
-    data.is_initialized;
+    data.warehouse_status === "active" && data.is_initialized;
 
   const formLocked =
     isRecoveryLoading ||
@@ -356,31 +319,26 @@ export function WarehouseAdjustmentDialog({
 
   const hasValidReason =
     reason.trim().length > 0 &&
-    reason.trim().length <=
-      WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH;
+    reason.trim().length <= WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH;
 
   const canSubmit =
     !isRecoveryLoading &&
     !isSubmitting &&
     !isResolving &&
     !recoveryBlocked &&
-    (
-      retryRequired
-        ? requestRef.current !== null
-        : isOperational &&
-          selectedProduct !== undefined &&
-          calculation !== null &&
-          hasValidReason &&
-          confirmed
-    );
+    (retryRequired
+      ? requestRef.current !== null
+      : isOperational &&
+        selectedProduct !== undefined &&
+        calculation !== null &&
+        hasValidReason &&
+        confirmed);
 
   // ==========================================================
   // Update adjustment type
   // ==========================================================
 
-  function handleAdjustmentTypeChange(
-    nextType: WarehouseAdjustmentType,
-  ) {
+  function handleAdjustmentTypeChange(nextType: WarehouseAdjustmentType) {
     if (formLocked) {
       return;
     }
@@ -395,10 +353,7 @@ export function WarehouseAdjustmentDialog({
       (product) => product.product_id === productId,
     );
 
-    if (
-      !currentProduct ||
-      !isEligibleProduct(currentProduct, nextType)
-    ) {
+    if (!currentProduct || !isEligibleProduct(currentProduct, nextType)) {
       setProductId("");
     }
   }
@@ -407,9 +362,7 @@ export function WarehouseAdjustmentDialog({
   // Update selected product
   // ==========================================================
 
-  function handleProductChange(
-    nextProductId: string,
-  ) {
+  function handleProductChange(nextProductId: string) {
     if (formLocked) {
       return;
     }
@@ -448,15 +401,10 @@ export function WarehouseAdjustmentDialog({
   // Submit adjustment
   // ==========================================================
 
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (
-      submittingRef.current ||
-      !canSubmit
-    ) {
+    if (submittingRef.current || !canSubmit) {
       return;
     }
 
@@ -469,13 +417,8 @@ export function WarehouseAdjustmentDialog({
 
     try {
       if (!request) {
-        if (
-          !selectedProduct ||
-          selectedProduct.on_hand_quantity === null
-        ) {
-          throw new Error(
-            "Select a valid warehouse product.",
-          );
+        if (!selectedProduct || selectedProduct.on_hand_quantity === null) {
+          throw new Error("Select a valid warehouse product.");
         }
 
         if (!isOperational) {
@@ -495,43 +438,30 @@ export function WarehouseAdjustmentDialog({
 
           quantity,
 
-          expectedBalance:
-            selectedProduct.on_hand_quantity,
+          expectedBalance: selectedProduct.on_hand_quantity,
 
           expectedPackaging:
-            createWarehouseReceiptPackagingSnapshot(
-              selectedProduct,
-            ),
+            createWarehouseReceiptPackagingSnapshot(selectedProduct),
 
           reason,
         };
 
-        validateWarehouseAdjustmentInput(
-          request,
-          selectedProduct,
-        );
+        validateWarehouseAdjustmentInput(request, selectedProduct);
 
         // Persist the original request before executing
         // the database transaction.
 
-        savePendingWarehouseTransaction(
-          userId,
-          warehouseId,
-          {
-            type: "adjustment",
-            request,
-          },
-        );
+        await savePendingWarehouseTransaction(userId, warehouseId, {
+          type: "adjustment",
+          request,
+        });
 
         requestRef.current = request;
 
         setRecoveredRequest(request);
       }
 
-      const result =
-        await recordWarehouseAdjustmentAction(
-          request,
-        );
+      const result = await recordWarehouseAdjustmentAction(request);
 
       if (!result.success) {
         setRetryRequired(true);
@@ -539,7 +469,7 @@ export function WarehouseAdjustmentDialog({
         return;
       }
 
-      clearPendingWarehouseTransaction(
+      await clearPendingWarehouseTransaction(
         userId,
         warehouseId,
         request.idempotencyKey,
@@ -575,11 +505,7 @@ export function WarehouseAdjustmentDialog({
   async function handleResolvePendingTransaction() {
     const request = requestRef.current;
 
-    if (
-      submittingRef.current ||
-      !retryRequired ||
-      !request
-    ) {
+    if (submittingRef.current || !retryRequired || !request) {
       return;
     }
 
@@ -600,21 +526,20 @@ export function WarehouseAdjustmentDialog({
     setError(null);
 
     try {
-      const result =
-        await resolveWarehouseReconciliationTransactionAction({
-          warehouseId: request.warehouseId,
+      const result = await resolveWarehouseReconciliationTransactionAction({
+        warehouseId: request.warehouseId,
 
-          idempotencyKey: request.idempotencyKey,
+        idempotencyKey: request.idempotencyKey,
 
-          transactionType: "adjustment",
-        });
+        transactionType: "adjustment",
+      });
 
       if (!result.success) {
         setError(result.error);
         return;
       }
 
-      clearPendingWarehouseTransaction(
+      await clearPendingWarehouseTransaction(
         userId,
         warehouseId,
         request.idempotencyKey,
@@ -641,7 +566,7 @@ export function WarehouseAdjustmentDialog({
         error instanceof Error
           ? error.message
           : "Unable to establish the adjustment outcome. " +
-            "The original request remains saved.",
+              "The original request remains saved.",
       );
     } finally {
       submittingRef.current = false;
@@ -674,9 +599,7 @@ export function WarehouseAdjustmentDialog({
                 : "Warehouse stock adjustment"}
             </h2>
 
-            <p className="mt-1 text-sm text-steam-400">
-              {data.warehouse_name}
-            </p>
+            <p className="mt-1 text-sm text-steam-400">{data.warehouse_name}</p>
           </div>
 
           <button
@@ -708,14 +631,12 @@ export function WarehouseAdjustmentDialog({
             </p>
           )}
 
-          {!isRecoveryLoading &&
-            !retryRequired &&
-            !isOperational && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-                New stock adjustments require an active
-                warehouse with initialized inventory.
-              </div>
-            )}
+          {!isRecoveryLoading && !retryRequired && !isOperational && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
+              New stock adjustments require an active warehouse with initialized
+              inventory.
+            </div>
+          )}
 
           {/* Recovery information */}
 
@@ -726,16 +647,13 @@ export function WarehouseAdjustmentDialog({
               </h3>
 
               <p className="text-sm text-steam-300">
-                The original quantity, expected balance,
-                packaging configuration and transaction
-                identifier have been preserved.
+                The original quantity, expected balance, packaging configuration
+                and transaction identifier have been preserved.
               </p>
 
               <dl className="space-y-2 text-sm">
                 <div>
-                  <dt className="text-steam-400">
-                    Product
-                  </dt>
+                  <dt className="text-steam-400">Product</dt>
 
                   <dd className="break-all">
                     {recoveredProduct?.product_name ??
@@ -744,9 +662,7 @@ export function WarehouseAdjustmentDialog({
                 </div>
 
                 <div>
-                  <dt className="text-steam-400">
-                    Transaction reference
-                  </dt>
+                  <dt className="text-steam-400">Transaction reference</dt>
 
                   <dd className="break-all font-mono text-xs">
                     {recoveredRequest.idempotencyKey}
@@ -780,9 +696,7 @@ export function WarehouseAdjustmentDialog({
                         name="adjustment-type"
                         value={type}
                         checked={adjustmentType === type}
-                        onChange={() =>
-                          handleAdjustmentTypeChange(type)
-                        }
+                        onChange={() => handleAdjustmentTypeChange(type)}
                         className="mt-1 accent-copper-500"
                       />
 
@@ -820,9 +734,7 @@ export function WarehouseAdjustmentDialog({
                     }
                     className="mt-2 w-full rounded-lg border border-steam-700 bg-steam-900 px-3 py-2.5 text-sm outline-none focus:border-copper-500 disabled:opacity-60"
                   >
-                    <option value="">
-                      Select a product
-                    </option>
+                    <option value="">Select a product</option>
 
                     {eligibleProducts.map((product) => (
                       <option
@@ -836,8 +748,7 @@ export function WarehouseAdjustmentDialog({
 
                   {eligibleProducts.length === 0 && (
                     <p className="mt-2 text-sm text-amber-400">
-                      No products are eligible for this
-                      adjustment type.
+                      No products are eligible for this adjustment type.
                     </p>
                   )}
                 </div>
@@ -847,9 +758,7 @@ export function WarehouseAdjustmentDialog({
 
               {!retryRequired && selectedProduct && (
                 <div className="space-y-2 rounded-xl border border-steam-700 bg-steam-800/50 p-4">
-                  <p className="font-medium">
-                    {selectedProduct.product_name}
-                  </p>
+                  <p className="font-medium">{selectedProduct.product_name}</p>
 
                   <p className="text-xs text-steam-400">
                     SKU: {selectedProduct.sku}
@@ -866,9 +775,7 @@ export function WarehouseAdjustmentDialog({
                   </p>
 
                   {!selectedProduct.product_is_active && (
-                    <p className="text-xs text-amber-400">
-                      Inactive product
-                    </p>
+                    <p className="text-xs text-amber-400">Inactive product</p>
                   )}
 
                   {!selectedProduct.assignment_is_active && (
@@ -886,10 +793,7 @@ export function WarehouseAdjustmentDialog({
                   htmlFor="adjustment-quantity"
                   className="text-sm font-medium"
                 >
-                  Quantity *
-                  {displayedUnit
-                    ? ` (${displayedUnit})`
-                    : ""}
+                  Quantity *{displayedUnit ? ` (${displayedUnit})` : ""}
                 </label>
 
                 <input
@@ -907,11 +811,7 @@ export function WarehouseAdjustmentDialog({
                   }
                   autoComplete="off"
                   value={quantity}
-                  disabled={
-                    formLocked ||
-                    !selectedProduct ||
-                    !isOperational
-                  }
+                  disabled={formLocked || !selectedProduct || !isOperational}
                   onChange={(event) => {
                     setQuantity(event.target.value);
                     setConfirmed(false);
@@ -925,9 +825,8 @@ export function WarehouseAdjustmentDialog({
                   quantity.trim() &&
                   calculation === null && (
                     <p className="mt-2 text-xs text-red-400">
-                      Enter a valid positive quantity within
-                      the permitted stock balance and product
-                      precision.
+                      Enter a valid positive quantity within the permitted stock
+                      balance and product precision.
                     </p>
                   )}
 
@@ -936,9 +835,7 @@ export function WarehouseAdjustmentDialog({
                   adjustmentType !== "positive_adjustment" && (
                     <p className="mt-2 text-xs text-steam-400">
                       Maximum available quantity:{" "}
-                      {formatQuantity(
-                        selectedProduct.on_hand_quantity ?? 0,
-                      )}{" "}
+                      {formatQuantity(selectedProduct.on_hand_quantity ?? 0)}{" "}
                       {selectedProduct.base_unit}
                     </p>
                   )}
@@ -950,26 +847,18 @@ export function WarehouseAdjustmentDialog({
                 <div className="grid grid-cols-3 gap-3 rounded-xl border border-steam-700 bg-steam-800/50 p-4">
                   <div>
                     <p className="text-xs text-steam-400">
-                      {retryRequired
-                        ? "Original balance"
-                        : "Current stock"}
+                      {retryRequired ? "Original balance" : "Current stock"}
                     </p>
 
                     <p className="mt-2 break-words text-lg font-semibold">
-                      {formatQuantity(
-                        displayedCalculation.previousBalance,
-                      )}
+                      {formatQuantity(displayedCalculation.previousBalance)}
                     </p>
 
-                    <p className="text-xs text-steam-400">
-                      {displayedUnit}
-                    </p>
+                    <p className="text-xs text-steam-400">{displayedUnit}</p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-steam-400">
-                      Adjustment
-                    </p>
+                    <p className="text-xs text-steam-400">Adjustment</p>
 
                     <p
                       className={`mt-2 break-words text-lg font-semibold ${
@@ -983,9 +872,7 @@ export function WarehouseAdjustmentDialog({
                       )}
                     </p>
 
-                    <p className="text-xs text-steam-400">
-                      {displayedUnit}
-                    </p>
+                    <p className="text-xs text-steam-400">{displayedUnit}</p>
                   </div>
 
                   <div>
@@ -996,14 +883,10 @@ export function WarehouseAdjustmentDialog({
                     </p>
 
                     <p className="mt-2 break-words text-lg font-semibold">
-                      {formatQuantity(
-                        displayedCalculation.resultingBalance,
-                      )}
+                      {formatQuantity(displayedCalculation.resultingBalance)}
                     </p>
 
-                    <p className="text-xs text-steam-400">
-                      {displayedUnit}
-                    </p>
+                    <p className="text-xs text-steam-400">{displayedUnit}</p>
                   </div>
                 </div>
               )}
@@ -1024,9 +907,7 @@ export function WarehouseAdjustmentDialog({
                   id="adjustment-reason"
                   value={reason}
                   disabled={formLocked}
-                  maxLength={
-                    WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH
-                  }
+                  maxLength={WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH}
                   rows={3}
                   onChange={(event) => {
                     setReason(event.target.value);
@@ -1041,8 +922,7 @@ export function WarehouseAdjustmentDialog({
                 />
 
                 <p className="mt-1 text-right text-xs text-steam-400">
-                  {reason.length}/
-                  {WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH}
+                  {reason.length}/{WAREHOUSE_RECONCILIATION_MAX_REASON_LENGTH}
                 </p>
               </div>
 
@@ -1053,18 +933,14 @@ export function WarehouseAdjustmentDialog({
                   type="checkbox"
                   checked={confirmed}
                   disabled={formLocked || !isOperational}
-                  onChange={(event) =>
-                    setConfirmed(event.target.checked)
-                  }
+                  onChange={(event) => setConfirmed(event.target.checked)}
                   className="mt-1 accent-copper-500"
                 />
 
                 <span className="text-sm text-steam-300">
-                  I confirm that the selected product,
-                  adjustment quantity and reason are correct.
-                  I understand that this operation creates
-                  an immutable inventory movement and audit
-                  record.
+                  I confirm that the selected product, adjustment quantity and
+                  reason are correct. I understand that this operation creates
+                  an immutable inventory movement and audit record.
                 </span>
               </label>
             </>
@@ -1081,21 +957,14 @@ export function WarehouseAdjustmentDialog({
           </p>
 
           <div className="flex flex-wrap gap-3">
-            
             {retryRequired && (
               <button
                 type="button"
                 onClick={handleResolvePendingTransaction}
-                disabled={
-                  isSubmitting ||
-                  isResolving ||
-                  recoveryBlocked
-                }
+                disabled={isSubmitting || isResolving || recoveryBlocked}
                 className="rounded-lg border border-amber-500/40 px-4 py-2 text-sm font-medium text-amber-300 hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isResolving
-                  ? "Resolving..."
-                  : "Resolve pending transaction"}
+                {isResolving ? "Resolving..." : "Resolve pending transaction"}
               </button>
             )}
             <button
@@ -1111,9 +980,7 @@ export function WarehouseAdjustmentDialog({
               type="submit"
               disabled={!canSubmit}
               className={`rounded-lg px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${
-                adjustmentType === "write_off"
-                  ? "bg-red-600"
-                  : "bg-copper-500"
+                adjustmentType === "write_off" ? "bg-red-600" : "bg-copper-500"
               }`}
             >
               {isSubmitting
