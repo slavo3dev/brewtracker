@@ -36,6 +36,35 @@ import type { WarehouseStockOverview } from "@/lib/inventory/warehouses/warehous
 
 import { WarehouseStock } from "./warehouse-stock";
 
+import {
+  WarehouseMovements,
+} from "./warehouse-movements";
+
+import type {
+  WarehouseMovementFilters,
+  WarehouseHistoryFilters,
+} from "@/lib/inventory/warehouses/warehouse-reconciliation.types";
+
+import type {
+  getWarehouseMovements,
+} from "@/lib/inventory/warehouses/warehouse-movements.service";
+
+import {
+  WarehouseHistory,
+} from "./warehouse-history";
+
+import type {
+  getWarehouseHistory,
+} from "@/lib/inventory/warehouses/warehouse-history.service";
+
+import {
+  WarehouseMachines,
+} from "./warehouse-machines";
+
+import type {
+  Machine,
+} from "@/lib/inventory/machines/machine.types";
+
 type Props = {
   warehouse: Details;
   regions: string[];
@@ -44,6 +73,20 @@ type Props = {
   productsData: WarehouseProductsData;
   stockData: WarehouseStockOverview;
   userId: string;
+  activeTab: WarehouseDetailsTab;
+  movementsData:
+    Awaited<
+      ReturnType<typeof getWarehouseMovements>
+    > | null;
+
+  movementFilters: WarehouseMovementFilters;
+  historyData:
+    Awaited<
+      ReturnType<typeof getWarehouseHistory>
+    > | null;
+
+  historyFilters: WarehouseHistoryFilters;
+  machinesData: Machine[] | null;
 };
 
 export function WarehouseDetails({
@@ -54,10 +97,14 @@ export function WarehouseDetails({
   productsData,
   stockData,
   userId,
+  activeTab,
+  movementsData,
+  movementFilters,
+  historyData,
+  historyFilters,
+  machinesData,
 }: Props) {
   const router = useRouter();
-
-  const [activeTab, setActiveTab] = useState<WarehouseDetailsTab>("overview");
 
   const [editOpen, setEditOpen] = useState(false);
 
@@ -197,22 +244,38 @@ export function WarehouseDetails({
           {WAREHOUSE_DETAILS_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
 
+            const className =
+              `whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition ${
+                isActive
+                  ? "border-copper-500 text-copper-500"
+                  : "border-transparent text-steam-400 hover:text-espresso-950"
+              }`;
+
+            if (!tab.enabled) {
+              return (
+                <span
+                  key={tab.id}
+                  aria-disabled="true"
+                  title="Coming in a future update"
+                  className={`${className} cursor-not-allowed opacity-40`}
+                >
+                  {tab.label}
+                </span>
+              );
+            }
+
             return (
-              <button
+              <Link
                 key={tab.id}
-                type="button"
-                disabled={!tab.enabled}
-                aria-current={isActive ? "page" : undefined}
-                title={!tab.enabled ? "Coming in a future update" : undefined}
-                onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition ${
-                  isActive
-                    ? "border-copper-500 text-copper-500"
-                    : "border-transparent text-steam-400 hover:text-espresso-950"
-                } disabled:cursor-not-allowed disabled:opacity-40`}
+                href={`${WAREHOUSES_PATH}/${warehouse.id}?tab=${tab.id}`}
+                scroll={false}
+                aria-current={
+                  isActive ? "page" : undefined
+                }
+                className={className}
               >
                 {tab.label}
-              </button>
+              </Link>
             );
           })}
         </div>
@@ -233,6 +296,36 @@ export function WarehouseDetails({
           userId={userId}
         />
       )}
+
+      {activeTab === "movements" &&
+        movementsData && (
+          <WarehouseMovements
+            key={`${warehouse.id}-${JSON.stringify(movementFilters)}`}
+            warehouseId={warehouse.id}
+            products={stockData.products}
+            filters={movementFilters}
+            data={movementsData}
+          />
+        )}
+
+      {activeTab === "machines" &&
+        machinesData !== null && (
+          <WarehouseMachines
+            key={warehouse.id}
+            machines={machinesData}
+          />
+        )}
+
+      {activeTab === "history" &&
+        historyData && (
+          <WarehouseHistory
+            key={`${warehouse.id}-${JSON.stringify(historyFilters)}`}
+            warehouseId={warehouse.id}
+            products={stockData.products}
+            filters={historyFilters}
+            data={historyData}
+          />
+        )}
 
       {/* Edit dialog */}
 

@@ -74,16 +74,16 @@ export const WAREHOUSE_DETAILS_TABS = [
   {
     id: "movements",
     label: "Movements",
-    enabled: false,
+    enabled: true,
   },
   {
     id: "machines",
     label: "Machines",
-    enabled: false,
+    enabled: true,
   },
   {
     id: "history",
     label: "History",
-    enabled: false,
+    enabled: true,
   },
 ] as const satisfies readonly WarehouseDetailsTabConfig[];

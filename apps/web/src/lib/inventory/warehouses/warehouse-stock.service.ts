@@ -40,7 +40,7 @@ import {
 // Database error handling
 // ============================================================
 
-function getWarehouseStockDatabaseError(error: {
+export function getWarehouseStockDatabaseError(error: {
   code?: string;
   message: string;
 }): Error {
@@ -85,7 +85,7 @@ function getWarehouseStockDatabaseError(error: {
 // Runtime RPC response validation
 // ============================================================
 
-function readObject(value: unknown): Record<string, unknown> {
+export function readObject(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("Invalid warehouse stock response.");
   }
@@ -93,7 +93,7 @@ function readObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function readString(value: unknown): string {
+export function readString(value: unknown): string {
   if (typeof value !== "string") {
     throw new Error("Invalid warehouse stock text value.");
   }
@@ -101,11 +101,11 @@ function readString(value: unknown): string {
   return value;
 }
 
-function readNullableString(value: unknown): string | null {
+export function readNullableString(value: unknown): string | null {
   return value === null ? null : readString(value);
 }
 
-function readNumber(value: unknown): number {
+export function readNumber(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error("Invalid warehouse stock quantity.");
   }
@@ -113,11 +113,11 @@ function readNumber(value: unknown): number {
   return value;
 }
 
-function readNullableNumber(value: unknown): number | null {
+export function readNullableNumber(value: unknown): number | null {
   return value === null ? null : readNumber(value);
 }
 
-function readBoolean(value: unknown): boolean {
+export function readBoolean(value: unknown): boolean {
   if (typeof value !== "boolean") {
     throw new Error("Invalid warehouse stock status.");
   }
@@ -125,11 +125,11 @@ function readBoolean(value: unknown): boolean {
   return value;
 }
 
-function readNullableBoolean(value: unknown): boolean | null {
+export function readNullableBoolean(value: unknown): boolean | null {
   return value === null ? null : readBoolean(value);
 }
 
-function readArray(value: unknown): unknown[] {
+export function readArray(value: unknown): unknown[] {
   if (!Array.isArray(value)) {
     throw new Error("Invalid warehouse stock product collection.");
   }
@@ -172,7 +172,7 @@ function parseProductConfiguration(
 
     product_name: readString(product.product_name),
 
-    sku: readString(product.sku),
+    sku: readNullableString(product.sku),
 
     base_unit: readString(product.base_unit),
 
@@ -220,7 +220,7 @@ function parseWarehouseStockProduct(value: unknown): WarehouseStockProduct {
   };
 }
 
-function parseWarehouseStockInitializationProduct(
+export function parseWarehouseStockInitializationProduct(
   value: unknown,
 ): WarehouseStockInitializationProduct {
   const product = readObject(value);
