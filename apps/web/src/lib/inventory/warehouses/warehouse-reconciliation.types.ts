@@ -120,7 +120,7 @@ export type WarehouseMovement = {
 
   product_id: string;
   product_name: string;
-  sku: string;
+  sku: string | null;
 
   direction: WarehouseMovementDirection;
   signed_quantity: number;
@@ -221,7 +221,7 @@ export type WarehouseReconciliationDetailItem = {
   id: string;
   product_id: string;
   product_name: string;
-  sku: string;
+  sku: string | null;
   expected_quantity: number;
   counted_quantity: number;
   adjustment_quantity: number;

@@ -99,7 +99,7 @@ function parseReconciliationDetailItem(
 
     product_name: readString(item.product_name),
 
-    sku: readString(item.sku),
+    sku: readNullableString(item.sku),
 
     expected_quantity: readNumber(
       item.expected_quantity,

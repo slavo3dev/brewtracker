@@ -105,7 +105,7 @@ function parseWarehouseMovement(
 
     product_name: readString(movement.product_name),
 
-    sku: readString(movement.sku),
+    sku: readNullableString(movement.sku),
 
     direction: readMovementDirection(
       movement.direction,

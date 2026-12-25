@@ -430,7 +430,7 @@ export function WarehouseReconciliationDetailsDialog({
                             </p>
 
                             <p className="mt-1 text-xs text-steam-400">
-                              SKU: {item.sku}
+                              SKU: {item.sku ?? "No SKU"}
                             </p>
 
                             <p className="mt-1 text-xs text-steam-400">

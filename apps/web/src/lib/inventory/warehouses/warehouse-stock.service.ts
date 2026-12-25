@@ -172,7 +172,7 @@ function parseProductConfiguration(
 
     product_name: readString(product.product_name),
 
-    sku: readString(product.sku),
+    sku: readNullableString(product.sku),
 
     base_unit: readString(product.base_unit),
 

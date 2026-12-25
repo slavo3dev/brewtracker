@@ -741,7 +741,7 @@ export function WarehouseAdjustmentDialog({
                         key={product.product_id}
                         value={product.product_id}
                       >
-                        {product.product_name} — {product.sku}
+                        {product.product_name} — {product.sku ?? "No SKU"}
                       </option>
                     ))}
                   </select>
@@ -761,7 +761,7 @@ export function WarehouseAdjustmentDialog({
                   <p className="font-medium">{selectedProduct.product_name}</p>
 
                   <p className="text-xs text-steam-400">
-                    SKU: {selectedProduct.sku}
+                    SKU: {selectedProduct.sku ?? "No SKU"}
                   </p>
 
                   {selectedProduct.package_description && (

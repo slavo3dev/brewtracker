@@ -29,7 +29,7 @@ export type WarehouseStockAssignmentFilter =
 export type WarehouseStockProductConfiguration = {
   product_id: string;
   product_name: string;
-  sku: string;
+  sku: string | null;
   base_unit: string;
   issue_unit: string;
   units_per_issue_unit: number;

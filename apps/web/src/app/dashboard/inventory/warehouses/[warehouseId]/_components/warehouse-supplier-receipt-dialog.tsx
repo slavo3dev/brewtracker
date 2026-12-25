@@ -727,7 +727,7 @@ export function WarehouseSupplierReceiptDialog({
                     <option key={product.product_id} value={product.product_id}>
                       {product.product_name}
                       {" — "}
-                      {product.sku}
+                      {product.sku ?? "No SKU"}
                     </option>
                   ))}
                 </select>
@@ -819,7 +819,7 @@ export function WarehouseSupplierReceiptDialog({
                       </h4>
 
                       <p className="mt-1 text-xs text-steam-400">
-                        SKU: {product.sku}
+                        SKU: {product.sku ?? "No SKU"}
                       </p>
 
                       <p className="mt-1 text-xs text-steam-400">

@@ -768,7 +768,7 @@ export function WarehouseReconciliationDialog({
                           <p className="font-medium">{product.product_name}</p>
 
                           <p className="mt-1 text-xs text-steam-400">
-                            SKU: {product.sku}
+                            SKU: {product.sku ?? "No SKU"}
                           </p>
 
                           {product.package_description && (

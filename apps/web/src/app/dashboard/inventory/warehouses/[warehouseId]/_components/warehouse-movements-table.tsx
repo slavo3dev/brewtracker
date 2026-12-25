@@ -190,7 +190,7 @@ export function WarehouseMovementsTable({
                   </p>
 
                   <p className="mt-1 text-xs text-steam-400">
-                    SKU: {movement.sku}
+                    SKU: {movement.sku ?? "No SKU"}
                   </p>
 
                   {movement.package_description_snapshot && (

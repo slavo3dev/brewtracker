@@ -175,7 +175,7 @@ function filterStockProducts(
     const matchesSearch =
       !search ||
       product.product_name.toLowerCase().includes(search) ||
-      product.sku.toLowerCase().includes(search) ||
+      (product.sku ?? "").toLowerCase().includes(search) ||
       (product.category ?? "").toLowerCase().includes(search);
 
     const matchesStatus =

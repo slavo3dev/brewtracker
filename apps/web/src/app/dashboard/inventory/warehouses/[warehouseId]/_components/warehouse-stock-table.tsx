@@ -165,7 +165,7 @@ export function WarehouseStockTable({ products, isInitialized }: Props) {
                   </p>
 
                   <p className="mt-1 text-xs text-steam-400">
-                    SKU: {product.sku}
+                    SKU: {product.sku ?? "No SKU"}
                   </p>
 
                   {product.category && (

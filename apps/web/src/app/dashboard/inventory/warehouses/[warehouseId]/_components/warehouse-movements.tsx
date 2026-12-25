@@ -273,7 +273,7 @@ export function WarehouseMovements({
                 >
                   {product.product_name}
                   {" — "}
-                  {product.sku}
+                  {product.sku ?? "No SKU"}
                 </option>
               ))}
             </select>
