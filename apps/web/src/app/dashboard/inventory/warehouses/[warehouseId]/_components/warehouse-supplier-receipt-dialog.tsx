@@ -428,10 +428,22 @@ export function WarehouseSupplierReceiptDialog({
         );
       }
 
-      // Persist before sending anything
-      // to the server.
+      // Prevent duplicate submissions, form changes,
+      // and dialog closure while persistence is pending.
 
-      await savePendingWarehouseReceipt(userId, request);
+      submittingRef.current = true;
+      setIsSubmitting(true);
+
+      try {
+        // Persist before sending anything
+        // to the server.
+        await savePendingWarehouseReceipt(userId, request);
+      } catch (error) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+
+        throw error;
+      }
 
       requestRef.current = request;
     } catch (error) {
