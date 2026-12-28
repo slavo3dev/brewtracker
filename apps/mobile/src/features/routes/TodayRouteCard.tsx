@@ -199,24 +199,6 @@ export default function TodayRouteCard({
         </View>
       ) : null}
 
-      {/* Keep error handling */}
-      {!loading && errorMessage ? (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{errorMessage}</Text>
-
-          <Pressable onPress={onRefresh}>
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {/* Keep offline warning */}
-      {!loading && !errorMessage && warningMessage ? (
-        <View style={styles.warningCard}>
-          <Text style={styles.warningText}>{warningMessage}</Text>
-        </View>
-      ) : null}
-
       {/* NEW: No routes */}
       {!loading && !errorMessage && routes.length === 0 ? (
         <View style={styles.emptyContainer}>
