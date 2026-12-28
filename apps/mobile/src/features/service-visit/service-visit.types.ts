@@ -416,6 +416,7 @@ export type ClientReserveAfterRecord = {
 };
 
 export type CompleteArrivalInput = {
+  visitId: string;
   method: ArrivalVerificationMethod;
 
   driverPosition: GeoPoint | null;
