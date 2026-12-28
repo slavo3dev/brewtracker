@@ -17,6 +17,7 @@ export function useCurrentLocation(): UseCurrentLocationResult {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadLocation = useCallback(async (): Promise<void> => {
+    setPosition(null);
     setStatus("loading");
     setErrorMessage(null);
 

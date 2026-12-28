@@ -4,7 +4,7 @@ import {
   formatFeet,
   type GeoPoint,
 } from "@brewtracker/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -18,8 +18,12 @@ import { useCurrentLocation } from "../maps/useCurrentLocation";
 import { useServiceVisit } from "./ServiceVisitProvider";
 
 export default function ArrivalStep() {
-  const { unifiedVisit, completeUnifiedArrival, retryUnifiedArrivalSync } =
-    useServiceVisit();
+  const {
+    unifiedVisit,
+    refreshUnifiedArrivalTarget,
+    completeUnifiedArrival,
+    retryUnifiedArrivalSync,
+  } = useServiceVisit();
 
   const visit = unifiedVisit;
 
@@ -38,8 +42,77 @@ export default function ArrivalStep() {
 
   const [overrideReason, setOverrideReason] = useState("");
 
+  const [targetStatus, setTargetStatus] = useState<
+    "loading" | "network" | "cache" | "error"
+  >("loading");
+
+  const [targetError, setTargetError] = useState<string | null>(
+    null,
+  );
+
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
+
+  const visitId = visit?.id ?? null;
+
+  const hasVerifiedArrival =
+    visit?.arrivalVerification != null;
+
+  const targetReady =
+    targetStatus === "network" ||
+    targetStatus === "cache";
+
+  useEffect(() => {
+    if (!visitId || hasVerifiedArrival) {
+      return;
+    }
+
+    let cancelled = false;
+
+    setTargetStatus("loading");
+    setTargetError(null);
+
+    async function refreshTarget(): Promise<void> {
+      if (!visitId) {
+        return;
+      }
+
+      try {
+        const source = await refreshUnifiedArrivalTarget(visitId);
+
+        if (!cancelled) {
+          setTargetStatus(source);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setTargetStatus("error");
+
+          setTargetError(
+            error instanceof Error
+              ? error.message
+              : "Unable to refresh the client location.",
+          );
+        }
+      }
+    }
+
+    void refreshTarget();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    visitId,
+    hasVerifiedArrival,
+    refreshAttempt,
+    refreshUnifiedArrivalTarget,
+  ]);
+
   const targetPosition = useMemo<GeoPoint | null>(() => {
-    if (visit?.target.latitude == null || visit.target.longitude == null) {
+    if (
+      !targetReady ||
+      visit?.target.latitude == null ||
+      visit.target.longitude == null
+    ) {
       return null;
     }
 
@@ -47,7 +120,11 @@ export default function ArrivalStep() {
       latitude: visit.target.latitude,
       longitude: visit.target.longitude,
     };
-  }, [visit?.target.latitude, visit?.target.longitude]);
+  }, [
+    targetReady,
+    visit?.target.latitude,
+    visit?.target.longitude,
+  ]);
 
   const currentDistance = useMemo(() => {
     if (!position || !targetPosition) {
@@ -67,24 +144,44 @@ export default function ArrivalStep() {
 
   const radius = visit.target.geofenceRadiusMeters;
 
-  const isInsideGeofence = currentDistance != null && currentDistance <= radius;
+  const isInsideGeofence =
+    targetReady &&
+    locationStatus === "ready" &&
+    currentDistance !== null &&
+    Number.isFinite(currentDistance) &&
+    Number.isFinite(radius) &&
+    radius > 0 &&
+    currentDistance <= radius;
 
   const canConfirmNormally =
+    targetReady &&
     locationStatus === "ready" &&
-    position != null &&
-    targetPosition != null &&
+    position !== null &&
+    targetPosition !== null &&
     isInsideGeofence &&
     !submitting;
 
   const normalizedOverrideReason = overrideReason.trim();
 
   const canSubmitOverride =
-    showOverride && normalizedOverrideReason.length >= 10 && !submitting;
+    targetReady &&
+    showOverride &&
+    normalizedOverrideReason.length >= 10 &&
+    !submitting;
 
   function getLocationMessage(): string {
     if (!visit) {
       return "No active service visit.";
     }
+
+    if (targetStatus === "loading") {
+      return "Loading the current client location...";
+    }
+
+    if (targetStatus === "error") {
+      return targetError ?? "Unable to verify the client location.";
+    }
+
     if (!targetPosition) {
       return "This client has no valid geofence coordinates.";
     }
@@ -124,6 +221,7 @@ export default function ArrivalStep() {
 
   async function handleConfirmArrival(): Promise<void> {
     if (
+      !visitId ||
       !canConfirmNormally ||
       !position ||
       !targetPosition ||
@@ -137,6 +235,7 @@ export default function ArrivalStep() {
 
     try {
       await completeUnifiedArrival({
+        visitId,
         method: "geofence",
         driverPosition: position,
         targetPosition,
@@ -155,7 +254,7 @@ export default function ArrivalStep() {
   }
 
   async function handleManualOverride(): Promise<void> {
-    if (!canSubmitOverride) {
+    if (!visitId || !canSubmitOverride) {
       return;
     }
 
@@ -164,6 +263,7 @@ export default function ArrivalStep() {
 
     try {
       await completeUnifiedArrival({
+        visitId,
         method: "manual_override",
         driverPosition: position,
         targetPosition,
@@ -260,10 +360,21 @@ export default function ArrivalStep() {
 
             <Text style={styles.clientName}>{visit.target.clientName}</Text>
 
+            {targetStatus === "cache" ? (
+              <View style={styles.messageCard}>
+                <Text style={styles.messageText}>
+                  Unable to refresh the client location.
+                  Using the last saved location for this service visit.
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Allowed radius</Text>
 
-              <Text style={styles.detailValue}>{formatFeet(radius)}</Text>
+              <Text style={styles.detailValue}>
+                {targetReady ? formatFeet(radius) : "Unavailable"}
+              </Text>
             </View>
 
             <View style={styles.detailRow}>
@@ -299,21 +410,33 @@ export default function ArrivalStep() {
               </Text>
             </View>
 
-            {locationStatus === "permission_denied" ||
-            locationStatus === "error" ? (
-              <Pressable
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.retryButton,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={() => {
-                  void retry();
-                }}
-              >
-                <Text style={styles.retryButtonText}>Try Location Again</Text>
-              </Pressable>
-            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={
+                submitting ||
+                targetStatus === "loading" ||
+                locationStatus === "loading"
+              }
+              style={({ pressed }) => [
+                styles.retryButton,
+                (
+                  submitting ||
+                  targetStatus === "loading" ||
+                  locationStatus === "loading"
+                ) && styles.buttonDisabled,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={() => {
+                setTargetStatus("loading");
+                setTargetError(null);
+                setRefreshAttempt((current) => current + 1);
+                void retry();
+              }}
+            >
+              <Text style={styles.retryButtonText}>
+                Refresh Location
+              </Text>
+            </Pressable>
           </View>
 
           {errorMessage ? (

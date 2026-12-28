@@ -53,6 +53,9 @@ import {
   type MachinePhotoSyncResult,
 } from "./multi-machine-photo-sync.service";
 
+import { distanceMeters as calculateDistanceMeters } from "@brewtracker/types";
+import { loadCurrentArrivalTarget } from "./arrival-target.service";
+
 type ServiceVisitContextValue = {
   unifiedVisit: MultiMachineServiceVisit | null;
   savedVisits: MultiMachineServiceVisit[];
@@ -88,6 +91,9 @@ type ServiceVisitContextValue = {
   retryUnifiedPhotoSync: () => Promise<MachinePhotoSyncResult>;
   runProtectedPhotoOperation: (operation: () => Promise<void>) => Promise<void>;
   advanceUnifiedVisit: () => Promise<MultiMachineServiceVisit>;
+  refreshUnifiedArrivalTarget: (
+    expectedVisitId: string,
+  ) => Promise<"network" | "cache">;
   completeUnifiedArrival: (
     input: CompleteArrivalInput,
   ) => Promise<MultiMachineServiceVisit>;
@@ -360,6 +366,52 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
     [commitUnifiedVisitMutation],
   );
 
+  const refreshUnifiedArrivalTarget = useCallback(
+    async (
+      expectedVisitId: string,
+    ): Promise<"network" | "cache"> => {
+      let usedCachedTarget = false;
+
+      await commitUnifiedVisitMutation(async (visit) => {
+        if (visit.id !== expectedVisitId) {
+          throw new Error(
+            "The active service visit has changed.",
+          );
+        }
+
+        if (
+          visit.status !== "in_progress" ||
+          visit.currentStep !== "arrival" ||
+          visit.arrivalVerification !== null
+        ) {
+          throw new Error(
+            "This service visit is no longer awaiting arrival verification.",
+          );
+        }
+
+        const target = await loadCurrentArrivalTarget({
+          stopId: visit.stopId,
+          routeId: visit.routeId,
+          clientId: visit.clientId,
+        });
+
+        if (!target) {
+          usedCachedTarget = true;
+          return visit;
+        }
+
+        return {
+          ...visit,
+          target,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+
+      return usedCachedTarget ? "cache" : "network";
+    },
+    [commitUnifiedVisitMutation],
+  );
+
   const completeUnifiedArrival = useCallback(
     async (input: CompleteArrivalInput): Promise<MultiMachineServiceVisit> => {
       if (arrivalSyncInProgressRef.current) {
@@ -370,6 +422,11 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
 
       try {
         const savedVisit = await commitUnifiedVisitMutation((visit) => {
+          if (visit.id !== input.visitId) {
+            throw new Error(
+              "The active service visit has changed. Reopen the current stop.",
+            );
+          }
           if (
             visit.status !== "in_progress" ||
             visit.currentStep !== "arrival"
@@ -389,24 +446,70 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
             throw new Error("The client geofence radius is invalid.");
           }
 
+          const expectedTarget =
+            visit.target.latitude !== null &&
+            visit.target.longitude !== null
+              ? {
+                  latitude: visit.target.latitude,
+                  longitude: visit.target.longitude,
+                }
+              : null;
+
+          if (
+            input.targetPosition?.latitude !== expectedTarget?.latitude ||
+            input.targetPosition?.longitude !== expectedTarget?.longitude ||
+            input.geofenceRadiusMeters !== expectedRadius
+          ) {
+            throw new Error(
+              "The client location has changed. Refresh the location and try again.",
+            );
+          }
+
+          let verifiedDistance: number | null = null;
+
+          if (input.driverPosition) {
+            const { latitude, longitude } = input.driverPosition;
+
+            if (
+              !Number.isFinite(latitude) ||
+              !Number.isFinite(longitude) ||
+              latitude < -90 ||
+              latitude > 90 ||
+              longitude < -180 ||
+              longitude > 180
+            ) {
+              throw new Error("The driver GPS coordinates are invalid.");
+            }
+
+            if (expectedTarget) {
+              verifiedDistance = calculateDistanceMeters(
+                input.driverPosition,
+                expectedTarget,
+              );
+
+              if (
+                !Number.isFinite(verifiedDistance) ||
+                verifiedDistance < 0
+              ) {
+                throw new Error(
+                  "The distance from the client could not be calculated.",
+                );
+              }
+            }
+          }
+
           if (input.method === "geofence") {
-            if (!input.driverPosition || !input.targetPosition) {
+            if (
+              !input.driverPosition ||
+              !expectedTarget ||
+              verifiedDistance === null
+            ) {
               throw new Error(
                 "A valid GPS position is required to confirm arrival.",
               );
             }
 
-            if (
-              input.distanceMeters == null ||
-              !Number.isFinite(input.distanceMeters) ||
-              input.distanceMeters < 0
-            ) {
-              throw new Error(
-                "The distance from the client could not be calculated.",
-              );
-            }
-
-            if (input.distanceMeters > expectedRadius) {
+            if (verifiedDistance > expectedRadius) {
               throw new Error("You are outside the client geofence.");
             }
           } else if (input.method !== "manual_override") {
@@ -431,8 +534,8 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
             arrivalVerification: {
               method: input.method,
               driverPosition: input.driverPosition,
-              targetPosition: input.targetPosition,
-              distanceMeters: input.distanceMeters,
+              targetPosition: expectedTarget,
+              distanceMeters: verifiedDistance,
               geofenceRadiusMeters: expectedRadius,
               overrideReason:
                 input.method === "manual_override" ? overrideReason : null,
@@ -1319,6 +1422,7 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       retryUnifiedPhotoSync,
       runProtectedPhotoOperation,
       advanceUnifiedVisit,
+      refreshUnifiedArrivalTarget,
       completeUnifiedArrival,
       retryUnifiedArrivalSync,
       completeUnifiedMachineScan,
@@ -1357,6 +1461,7 @@ export function ServiceVisitProvider({ children }: PropsWithChildren) {
       retryUnifiedPhotoSync,
       runProtectedPhotoOperation,
       advanceUnifiedVisit,
+      refreshUnifiedArrivalTarget,
       completeUnifiedArrival,
       retryUnifiedArrivalSync,
       completeUnifiedMachineScan,
