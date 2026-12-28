@@ -11,6 +11,7 @@ import {
 
 import { useServiceVisit } from "./ServiceVisitProvider";
 import type { MachineServiceOutcome } from "./service-visit.types";
+import type { MultiMachineServiceVisit } from "./multi-machine-visit.types";
 
 const OUTCOMES: {
   value: MachineServiceOutcome;
@@ -34,6 +35,43 @@ const OUTCOMES: {
   },
 ];
 
+function getMachineServiceErrorMessage(
+  error: unknown,
+  fallbackMessage: string,
+): string {
+  const rawMessage =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : error !== null &&
+            typeof error === "object" &&
+            "message" in error &&
+            typeof error.message === "string"
+          ? error.message
+          : "";
+
+  const message = rawMessage.trim();
+
+  if (!message) {
+    return fallbackMessage;
+  }
+
+  const normalizedMessage = message.toLowerCase();
+
+  if (
+    normalizedMessage.includes("network request failed") ||
+    normalizedMessage.includes("failed to fetch") ||
+    normalizedMessage.includes("networkerror") ||
+    normalizedMessage.includes("network error") ||
+    normalizedMessage.includes("fetch failed")
+  ) {
+    return "Unable to synchronize machine service. Check your internet connection and try again.";
+  }
+
+  return message;
+}
+
 export default function UnifiedMachineRefillStep() {
   const {
     unifiedVisit,
@@ -45,6 +83,8 @@ export default function UnifiedMachineRefillStep() {
     unifiedVisit?.machines[unifiedVisit.activeMachineIndex ?? 0];
 
   const confirmation = machine?.machineRefill ?? null;
+
+  const visitId = unifiedVisit?.id ?? null;
 
   const [outcome, setOutcome] =
     useState<MachineServiceOutcome | null>(null);
@@ -98,53 +138,102 @@ export default function UnifiedMachineRefillStep() {
     !confirmation &&
     validSelection;
 
-  async function handleSubmit() {
-    if (!machine || !outcome || !canSubmit) return;
+  async function advanceAfterSynchronization(
+    updatedVisit: MultiMachineServiceVisit,
+    expectedVisitId: string,
+    expectedMachineId: string,
+  ): Promise<void> {
+    const updatedMachine =
+      updatedVisit.machines[updatedVisit.activeMachineIndex];
+
+    if (
+      updatedVisit.id !== expectedVisitId ||
+      updatedMachine?.machineId !== expectedMachineId
+    ) {
+      throw new Error(
+        "The active service visit or machine has changed.",
+      );
+    }
+
+    const updatedConfirmation = updatedMachine.machineRefill;
+
+    if (!updatedConfirmation) {
+      throw new Error(
+        "The saved machine service confirmation could not be found.",
+      );
+    }
+
+    if (
+      updatedConfirmation.syncStatus === "synced" &&
+      updatedConfirmation.databaseId
+    ) {
+      await advanceUnifiedVisit();
+    }
+  }
+
+  async function handleSubmit(): Promise<void> {
+    if (!visitId || !machine || !outcome || !canSubmit) {
+      return;
+    }
 
     setSubmitting(true);
     setErrorMessage(null);
 
     try {
-      await unifiedMachineRefill.completeMachineRefill(
-        machine.machineId,
-        {
-          outcome,
-          reason:
-            outcome === "unable_to_refill"
-              ? normalizedReason
-              : null,
-        },
-      );
+      const updatedVisit =
+        await unifiedMachineRefill.completeMachineRefill(
+          machine.machineId,
+          {
+            outcome,
+            reason:
+              outcome === "unable_to_refill"
+                ? normalizedReason
+                : null,
+          },
+        );
 
-      await advanceUnifiedVisit();
+      await advanceAfterSynchronization(
+        updatedVisit,
+        visitId,
+        machine.machineId,
+      );
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to confirm machine service.",
+        getMachineServiceErrorMessage(
+          error,
+          "Unable to confirm machine service.",
+        ),
       );
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleRetry() {
-    if (!machine || submitting || !isPending) return;
+  async function handleRetry(): Promise<void> {
+    if (!visitId || !machine || submitting || !isPending) {
+      return;
+    }
 
     setSubmitting(true);
     setErrorMessage(null);
 
     try {
-      await unifiedMachineRefill.retryMachineRefillSync(
+      const updatedVisit =
+        await unifiedMachineRefill.retryMachineRefillSync(
+          machine.machineId,
+        );
+
+      await advanceAfterSynchronization(
+        updatedVisit,
+        visitId,
         machine.machineId,
       );
-
-      await advanceUnifiedVisit();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to synchronize machine service.",
+        getMachineServiceErrorMessage(
+          error,
+          "Unable to synchronize machine service.",
+        ),
       );
     } finally {
       setSubmitting(false);
@@ -161,14 +250,26 @@ export default function UnifiedMachineRefillStep() {
       await advanceUnifiedVisit();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to continue machine service.",
+        getMachineServiceErrorMessage(
+          error,
+          "Unable to continue machine service.",
+        ),
       );
     } finally {
       setSubmitting(false);
     }
   }
+
+  const displayedError =
+    errorMessage ??
+    (
+      confirmation?.syncStatus === "failed"
+        ? getMachineServiceErrorMessage(
+            confirmation.syncError,
+            "Unable to synchronize machine service. Please try again.",
+          )
+        : null
+    );
 
   const buttonLabel = isSynced
     ? "Continue to After Service"
@@ -200,11 +301,19 @@ export default function UnifiedMachineRefillStep() {
             Confirmation saved locally. Synchronization is required
             before continuing.
           </Text>
+
+          {displayedError ? (
+            <Text style={styles.statusText}>
+              {displayedError}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
-      {errorMessage ? (
-        <Text style={styles.errorText}>{errorMessage}</Text>
+      {!isPending && displayedError ? (
+        <Text style={styles.errorText}>
+          {displayedError}
+        </Text>
       ) : null}
 
       <View style={styles.options}>
@@ -321,6 +430,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     padding: 12,
+    gap: 6,
   },
   statusText: {
     color: "#6b5543",
