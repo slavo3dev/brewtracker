@@ -181,14 +181,14 @@ export function useUnifiedMachineRefillStep({
             ? error.message
             : "Unable to synchronize machine service confirmation.";
 
-        await commitVisitMutation((current) =>
+        const failedVisit = await commitVisitMutation((current) =>
           applySyncResult(current, machineId, expected, {
             status: "failed",
             error: message,
           }),
         );
 
-        throw new Error(message);
+        return failedVisit;
       }
 
       const updatedVisit = await commitVisitMutation((current) =>
