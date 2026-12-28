@@ -36,12 +36,30 @@ export default function ClockInScreen({ onBack, onClockedIn }: Props) {
 
   const targets = useMemo(() => clockContext?.targets ?? [], [clockContext]);
 
-  const { status, position, errorMessage } = useGeofence(targets);
-
   const clockInTarget =
     targets.find((target) => target.kind === "warehouse") ?? targets[0] ?? null;
 
-  const canClockIn = position !== null && clockInTarget !== null && !submitting;
+  const geofenceTargets = useMemo(
+    () => (clockInTarget ? [clockInTarget] : []),
+    [clockInTarget],
+  );
+
+  const {
+    status,
+    position,
+    distanceMeters,
+    errorMessage,
+  } = useGeofence(geofenceTargets);
+
+  const canClockIn =
+    position !== null &&
+    clockInTarget !== null &&
+    !submitting;
+
+  const isWithinRange =
+    status === "in_range" &&
+    !loadingTargets &&
+    !screenError;
 
   useEffect(() => {
     let mounted = true;
@@ -86,6 +104,18 @@ export default function ClockInScreen({ onBack, onClockedIn }: Props) {
     return `First scheduled stop: ${target.label}`;
   }
 
+  function getFormattedDistance(): string | null {
+    if (distanceMeters === null) {
+      return null;
+    }
+
+    if (distanceMeters >= 1000) {
+      return `${(distanceMeters / 1000).toFixed(1)} km`;
+    }
+
+    return `${Math.round(distanceMeters)} m`;
+  }
+
   function getReasonText(): string {
     if (screenError) {
       return screenError;
@@ -108,10 +138,11 @@ export default function ClockInScreen({ onBack, onClockedIn }: Props) {
       case "no_targets":
         return "No warehouse or scheduled stop is available for today. Contact your manager.";
 
-      case "out_of_range":
       case "in_range":
-        return "Your current location will be recorded with this clock-in.";
+        return "You are within the clock-in location range. Your current location will be recorded.";
 
+      case "out_of_range":
+        return "You are outside the clock-in location range. You can still clock in. Your current location will be recorded.";
       case "error":
         return errorMessage ?? "Unable to determine location.";
 
@@ -177,15 +208,42 @@ export default function ClockInScreen({ onBack, onClockedIn }: Props) {
         <View
           style={[
             styles.statusCard,
-            canClockIn ? styles.statusCardSuccess : styles.statusCardWarning,
+            isWithinRange
+              ? styles.statusCardSuccess
+              : styles.statusCardWarning,
           ]}
         >
           {loadingTargets ? <ActivityIndicator color="#7a3f2c" /> : null}
 
+          {!loadingTargets &&
+          !screenError &&
+          (status === "in_range" || status === "out_of_range") ? (
+            <>
+              <Text
+                style={[
+                  styles.statusTitle,
+                  isWithinRange
+                    ? styles.statusTextSuccess
+                    : styles.statusTextWarning,
+                ]}
+              >
+                {isWithinRange ? "Within range" : "Outside range"}
+              </Text>
+
+              {distanceMeters !== null ? (
+                <Text style={styles.distanceText}>
+                  Distance: {getFormattedDistance()}
+                </Text>
+              ) : null}
+            </>
+          ) : null}
+
           <Text
             style={[
               styles.statusText,
-              canClockIn ? styles.statusTextSuccess : styles.statusTextWarning,
+              isWithinRange
+                ? styles.statusTextSuccess
+                : styles.statusTextWarning,
             ]}
           >
             {getReasonText()}
@@ -296,5 +354,18 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 16,
     fontWeight: "600",
+  },
+  statusTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 6,
+  },
+  distanceText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#725b48",
+    textAlign: "center",
+    marginBottom: 8,
   },
 });
