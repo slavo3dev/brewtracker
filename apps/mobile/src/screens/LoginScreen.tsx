@@ -69,7 +69,10 @@ export default function LoginScreen() {
             returnKeyType="next"
             editable={!loading}
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(value) => {
+              setEmail(value);
+              setErrorMessage(null);
+            }}
           />
 
           <Text style={styles.label}>Password</Text>
@@ -86,7 +89,10 @@ export default function LoginScreen() {
             returnKeyType="done"
             editable={!loading}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(value) => {
+              setPassword(value);
+              setErrorMessage(null);
+            }}
             onSubmitEditing={() => {
               void handleLogin();
             }}
