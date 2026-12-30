@@ -40,10 +40,21 @@ function formatSyncedAt(value: string | null): string | null {
     return null;
   }
 
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
   return new Intl.DateTimeFormat(undefined, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(value));
+    second: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
 }
 
 function getStatusLabel(status: TodayRouteStop["status"]): string {
@@ -85,7 +96,7 @@ function StopRow({
 
       <View style={styles.stopContent}>
         <View style={styles.stopTitleRow}>
-          <Text style={styles.stopTitle} numberOfLines={1}>
+          <Text style={styles.stopTitle}>
             {stop.client.name}
           </Text>
 
@@ -106,7 +117,7 @@ function StopRow({
         </View>
 
         {stop.client.address ? (
-          <Text style={styles.stopAddress} numberOfLines={2}>
+          <Text style={styles.stopAddress}>
             {stop.client.address}
             {stop.client.city ? `, ${stop.client.city}` : ""}
           </Text>
@@ -117,7 +128,7 @@ function StopRow({
             <Text style={styles.stopMetaText}>{scheduledTime}</Text>
           ) : null}
 
-          <Text style={styles.stopMetaText} numberOfLines={1}>
+          <Text style={styles.stopMetaText}>
             {stop.machines.length > 1
               ? `${stop.machines.length} machines assigned`
               : stop.machines.length === 1
@@ -146,33 +157,42 @@ export default function TodayRouteCard({
 }: Props) {
   const formattedSyncTime = formatSyncedAt(syncedAt);
 
+  const routeCount = routes.length;
+
+  const stopCount = routes.reduce(
+    (total, route) => total + route.stops.length,
+    0,
+  );
+
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <View style={styles.headerText}>
+        <View style={styles.headerTopRow}>
           <Text style={styles.title}>Today's Routes</Text>
 
-          <Text style={styles.subtitle}>
-            {routes.length} routes ·{" "}
-            {routes.reduce((total, route) => total + route.stops.length, 0)}{" "}
-            stops
-          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh today's routes"
+            style={[
+              styles.refreshButton,
+              refreshing && styles.refreshButtonDisabled,
+            ]}
+            disabled={refreshing}
+            onPress={onRefresh}
+          >
+            {refreshing ? (
+              <ActivityIndicator color="#7a3f2c" size="small" />
+            ) : (
+              <Text style={styles.refreshText}>Refresh</Text>
+            )}
+          </Pressable>
         </View>
 
-        <Pressable
-          style={[
-            styles.refreshButton,
-            refreshing && styles.refreshButtonDisabled,
-          ]}
-          disabled={refreshing}
-          onPress={onRefresh}
-        >
-          {refreshing ? (
-            <ActivityIndicator color="#7a3f2c" size="small" />
-          ) : (
-            <Text style={styles.refreshText}>Refresh</Text>
-          )}
-        </Pressable>
+        <Text style={styles.subtitle}>
+          {routeCount} {routeCount === 1 ? "route" : "routes"}
+          {" · "}
+          {stopCount} {stopCount === 1 ? "stop" : "stops"}
+        </Text>
       </View>
 
       {loading ? (
@@ -213,15 +233,20 @@ export default function TodayRouteCard({
       {!loading && !errorMessage
         ? routes.map((route, index) => (
             <View key={route.id} style={styles.routeSection}>
-              <Text style={styles.routeSectionTitle}>
-                Route {index + 1} · {route.stops.length} stops
-              </Text>
-
-              {route.warehouse ? (
-                <Text style={styles.subtitle}>
-                  Starts at {route.warehouse.name}
+              <View style={styles.routeSectionHeader}>
+                <Text style={styles.routeSectionTitle}>
+                  Route {index + 1}
+                  {" · "}
+                  {route.stops.length}{" "}
+                  {route.stops.length === 1 ? "stop" : "stops"}
                 </Text>
-              ) : null}
+
+                {route.warehouse ? (
+                  <Text style={styles.routeWarehouse}>
+                    Starts at {route.warehouse.name}
+                  </Text>
+                ) : null}
+              </View>
 
               {route.stops.length === 0 ? (
                 <Text style={styles.emptyText}>
@@ -248,9 +273,12 @@ export default function TodayRouteCard({
 
       {!loading && source ? (
         <View style={styles.syncFooter}>
+          <Text style={styles.syncLabel}>
+            {source === "cache" ? "Last saved" : "Last synced"}
+          </Text>
+
           <Text style={styles.syncText}>
-            {source === "cache" ? "Saved route" : "Synced"}
-            {formattedSyncTime ? ` at ${formattedSyncTime}` : ""}
+            {formattedSyncTime ?? "Time unavailable"}
           </Text>
         </View>
       ) : null}
@@ -268,26 +296,31 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   header: {
-    alignItems: "center",
     borderBottomColor: "#efe6d8",
     borderBottomWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: 18,
+    padding: 16,
+    gap: 6,
   },
-  headerText: {
-    flex: 1,
-    paddingRight: 12,
+  headerTopRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 12,
   },
   title: {
     color: "#2e1d12",
     fontSize: 18,
     fontWeight: "700",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 140,
+    minWidth: 0,
   },
   subtitle: {
-    color: "#8a6f53",
+    color: "#725b48",
     fontSize: 13,
-    marginTop: 4,
+    lineHeight: 19,
   },
   refreshButton: {
     alignItems: "center",
@@ -295,9 +328,11 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 36,
+    minHeight: 44,
     minWidth: 72,
     paddingHorizontal: 10,
+    paddingVertical: 8,
+    maxWidth: "100%",
   },
   refreshButtonDisabled: {
     opacity: 0.6,
@@ -306,6 +341,7 @@ const styles = StyleSheet.create({
     color: "#7a3f2c",
     fontSize: 13,
     fontWeight: "600",
+    textAlign: "center",
   },
   stateContainer: {
     alignItems: "center",
@@ -317,6 +353,7 @@ const styles = StyleSheet.create({
     color: "#8a6f53",
     fontSize: 14,
     marginLeft: 10,
+    flexShrink: 1,
   },
   errorCard: {
     alignItems: "center",
@@ -358,6 +395,7 @@ const styles = StyleSheet.create({
     color: "#4a2c1a",
     fontSize: 16,
     fontWeight: "700",
+    textAlign: "center",
   },
   emptyText: {
     color: "#8a6f53",
@@ -366,10 +404,33 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: "center",
   },
+  routeSection: {
+    borderTopColor: "#efe6d8",
+    borderTopWidth: 1,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  routeSectionHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  routeSectionTitle: {
+    color: "#2e1d12",
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 21,
+  },
+  routeWarehouse: {
+    color: "#725b48",
+    fontSize: 13,
+    lineHeight: 19,
+  },
   stops: {
     paddingHorizontal: 16,
   },
   stopRow: {
+    alignItems: "flex-start",
     borderBottomColor: "#efe6d8",
     borderBottomWidth: 1,
     flexDirection: "row",
@@ -386,6 +447,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 12,
     width: 34,
+    flexShrink: 0,
   },
   sequenceText: {
     color: "#9c5621",
@@ -394,35 +456,36 @@ const styles = StyleSheet.create({
   },
   stopContent: {
     flex: 1,
+    minWidth: 0,
   },
   stopTitleRow: {
-    alignItems: "center",
-    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
   },
   stopTitle: {
     color: "#2e1d12",
-    flex: 1,
     fontSize: 15,
     fontWeight: "700",
-    paddingRight: 8,
+    lineHeight: 21,
   },
   stopAddress: {
     color: "#725b48",
     fontSize: 13,
-    lineHeight: 18,
-    marginTop: 4,
+    lineHeight: 19,
+    marginTop: 6,
   },
   stopMeta: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
+    gap: 4,
     marginTop: 8,
   },
   stopMetaText: {
-    color: "#8a6f53",
+    color: "#725b48",
     fontSize: 12,
+    lineHeight: 18,
   },
   status: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
     borderRadius: 999,
     fontSize: 11,
     fontWeight: "700",
@@ -447,26 +510,20 @@ const styles = StyleSheet.create({
     color: "#9f302d",
   },
   syncFooter: {
-    alignItems: "flex-end",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  syncText: {
-    color: "#a89c8f",
-    fontSize: 11,
-  },
-  routeSection: {
     borderTopColor: "#efe6d8",
     borderTopWidth: 1,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-
-  routeSectionTitle: {
-    color: "#2e1d12",
-    fontSize: 15,
-    fontWeight: "700",
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  syncLabel: {
+    color: "#725b48",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  syncText: {
+    color: "#725b48",
+    fontSize: 12,
+    lineHeight: 18,
   },
 });
