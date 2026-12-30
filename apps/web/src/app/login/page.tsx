@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { LoginForm } from "./login-form";
+import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ redirectTo?: string }>;
+  searchParams: Promise<{
+    redirectTo?: string | string[];
+  }>;
 }) {
   const { redirectTo } = await searchParams;
+
+  const safeRedirectTo = safeInternalRedirect(
+    redirectTo,
+    "/dashboard",
+  );
 
   return (
     <div className="pour-glow flex min-h-[calc(100vh-3rem)] items-center justify-center px-4 py-16">
@@ -24,7 +32,7 @@ export default async function LoginPage({
         </div>
 
         <div className="rounded-2xl bg-crema-0 p-7 shadow-[0_2px_8px_rgba(61,43,31,0.07)] ring-1 ring-espresso-950/[0.06]">
-          <LoginForm redirectTo={redirectTo ?? "/dashboard"} />
+          <LoginForm redirectTo={safeRedirectTo} />
         </div>
 
         <p className="mt-6 text-center text-[13px] text-steam-400">

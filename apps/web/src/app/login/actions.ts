@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { canAccessAdminApp } from "@brewtracker/types";
+import { safeInternalRedirect } from "@/lib/auth/safe-redirect";
 
 export type SignInResult = {
   error: string | null;
@@ -14,7 +15,10 @@ export async function signIn(
 ): Promise<SignInResult> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const redirectTo = String(formData.get("redirectTo") ?? "/dashboard");
+  const redirectTo = safeInternalRedirect(
+    formData.get("redirectTo"),
+    "/dashboard",
+  );
 
   if (!email || !password) {
     return { error: "Enter your email and password." };
@@ -58,7 +62,7 @@ export async function signIn(
     };
   }
 
-  redirect(redirectTo || "/dashboard");
+  redirect(redirectTo);
 }
 
 export async function signOut() {
