@@ -17,6 +17,8 @@ import {
 type Props = {
   drivers: InventoryReconciliationDriver[];
   products: InventoryReconciliationProduct[];
+  initialDriverId?: string;
+  initialExpected?: InventoryExpectedBalance[];
 };
 
 type CountState = {
@@ -47,12 +49,15 @@ const inputClass =
 export function InventoryReconciliationForm({
   drivers,
   products,
+  initialDriverId = "",
+  initialExpected = [],
 }: Props) {
-  const [driverId, setDriverId] = useState("");
+  const [driverId, setDriverId] =
+    useState(initialDriverId);
 
   const [expected, setExpected] = useState<
     InventoryExpectedBalance[]
-  >([]);
+  >(initialExpected);
 
   const [counts, setCounts] = useState<
     Record<string, CountState>

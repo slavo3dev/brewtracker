@@ -14,6 +14,12 @@ import type { WarehouseStockOverview } from "@/lib/inventory/warehouses/warehous
 
 import { WAREHOUSES_PATH } from "@/lib/inventory/warehouses/warehouse.constants";
 
+import {
+  DriverTransferStockError,
+  getDriverTransferStock,
+} from "@/lib/inventory/drivers/driver-transfer-stock.service";
+import type { DriverTransferStockResult } from "@/lib/inventory/drivers/driver-transfer-stock.types";
+
 export type WarehouseTransferActionResult = {
   movementIds: string[];
 };
@@ -107,6 +113,24 @@ export async function getWarehouseTransferStockAction(
         error instanceof Error
           ? error.message
           : "Unable to load warehouse stock.",
+    };
+  }
+}
+
+export async function getDriverTransferStockAction(
+  driverId: string,
+): Promise<DriverTransferStockResult> {
+  await requireInventoryManager();
+
+  try {
+    return { success: true, data: await getDriverTransferStock(driverId) };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof DriverTransferStockError
+          ? error.message
+          : "Unable to load driver inventory. Please try again.",
     };
   }
 }

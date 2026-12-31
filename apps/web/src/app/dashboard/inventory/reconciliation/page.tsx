@@ -2,15 +2,64 @@ import Link from "next/link";
 
 import { requireAdmin } from "@/lib/auth/require-admin";
 
-import { getInventoryReconciliationData } from "@/lib/inventory/inventory-service";
+import {
+  getInventoryReconciliationData,
+  getDriverExpectedInventory,
+  type InventoryExpectedBalance,
+} from "@/lib/inventory/inventory-service";
 
 import { InventoryReconciliationForm } from "./inventory-reconciliation-form";
 
-export default async function InventoryReconciliationPage() {
-  await requireAdmin();
+type PageProps = {
+  searchParams: Promise<{
+    driverId?: string | string[];
+  }>;
+};
+
+export default async function InventoryReconciliationPage({
+  searchParams,
+}: PageProps) {
+  const profile = await requireAdmin();
+
+  const params = await searchParams;
 
   const { drivers, products } =
     await getInventoryReconciliationData();
+
+  const requestedDriverId =
+    typeof params.driverId === "string"
+      ? params.driverId
+      : "";
+
+  const selectedDriver = drivers.find(
+    (driver) =>
+      driver.id === requestedDriverId &&
+      (
+        profile.role === "ceo" ||
+        (
+          profile.role === "manager" &&
+          Boolean(profile.region?.trim()) &&
+          driver.region === profile.region
+        )
+      ),
+  );
+
+  let initialDriverId = "";
+  let initialExpected: InventoryExpectedBalance[] = [];
+  let initialLoadError: string | null = null;
+
+  if (selectedDriver) {
+    try {
+      initialExpected = await getDriverExpectedInventory(
+        selectedDriver.id,
+      );
+
+      initialDriverId = selectedDriver.id;
+    } catch {
+      initialLoadError =
+        "Unable to load the selected driver's inventory. Please select the driver again.";
+    }
+  }
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
@@ -43,9 +92,21 @@ export default async function InventoryReconciliationPage() {
         </div>
       </div>
 
+      {initialLoadError ? (
+        <div
+          role="alert"
+          className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          {initialLoadError}
+        </div>
+      ) : null}
+
       <InventoryReconciliationForm
+        key={initialDriverId}
         drivers={drivers}
         products={products}
+        initialDriverId={initialDriverId}
+        initialExpected={initialExpected}
       />
     </main>
   );
