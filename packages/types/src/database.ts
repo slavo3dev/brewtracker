@@ -3413,6 +3413,10 @@ export type Database = {
         Args: { p_route_template_id: string }
         Returns: undefined
       }
+      driver_inventory_get_stock_overview: {
+        Args: { p_driver_id: string }
+        Returns: Json
+      }
       finalize_multi_machine_notification: {
         Args: {
           p_claim_token: string

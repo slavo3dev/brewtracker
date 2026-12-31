@@ -11,6 +11,10 @@ import type {
 import { recordWarehouseTransferAction } from "./actions";
 
 import { useWarehouseTransferStock } from "./use-warehouse-transfer-stock";
+import { useDriverTransferStock } from "./use-driver-transfer-stock";
+import { DriverInventoryStockCard } from "./driver-inventory-stock-card";
+import type { DriverTransferStockProduct } from "@/lib/inventory/drivers/driver-transfer-stock.types";
+import { getProjectedDriverQuantity } from "@/lib/inventory/drivers/driver-transfer-stock.utils";
 
 import {
   getWarehouseAvailableQuantity,
@@ -62,6 +66,24 @@ export function WarehouseTransferForm({
   } = useWarehouseTransferStock(warehouseId);
 
   const [driverId, setDriverId] = useState("");
+
+  const {
+    data: driverStock,
+    error: driverStockError,
+    isLoading: isDriverStockLoading,
+    refresh: refreshDriverStock,
+  } = useDriverTransferStock(driverId);
+
+  const driverStockByProductId = useMemo(
+    () => new Map(driverStock?.products.map((product) => [product.productId, product])),
+    [driverStock],
+  );
+
+  const driverName =
+    drivers.find((driver) => driver.id === driverId)?.full_name ?? null;
+
+  const driverStockAvailable =
+    driverStock !== null && !driverStockError && !isDriverStockLoading;
 
   const [items, setItems] = useState<TransferItemState[]>(() => [
     createTransferItem(),
@@ -319,6 +341,7 @@ export function WarehouseTransferForm({
 
       setItems([createTransferItem()]);
       refreshWarehouseStock();
+      refreshDriverStock();
 
       setSuccess(
         movementType === "warehouse_issue"
@@ -331,6 +354,7 @@ export function WarehouseTransferForm({
       );
     } catch (submitError) {
       refreshWarehouseStock();
+      refreshDriverStock();
 
       setError(
         submitError instanceof Error
@@ -365,6 +389,7 @@ export function WarehouseTransferForm({
         <div className="mt-6 grid grid-cols-2 gap-2 rounded-xl bg-latte-100 p-1">
           <TransferTypeButton
             active={movementType === "warehouse_issue"}
+            disabled={submitting}
             onClick={() => {
               setMovementType("warehouse_issue");
               setError(null);
@@ -376,6 +401,7 @@ export function WarehouseTransferForm({
 
           <TransferTypeButton
             active={movementType === "warehouse_return"}
+            disabled={submitting}
             onClick={() => {
               setMovementType("warehouse_return");
               setError(null);
@@ -393,6 +419,7 @@ export function WarehouseTransferForm({
             </span>
 
             <select
+              disabled={submitting}
               value={warehouseId}
               onChange={(event) => {
                 setWarehouseId(event.target.value);
@@ -418,6 +445,7 @@ export function WarehouseTransferForm({
             </span>
 
             <select
+              disabled={submitting}
               value={driverId}
               onChange={(event) => {
                 setDriverId(event.target.value);
@@ -520,6 +548,10 @@ export function WarehouseTransferForm({
                 }}
                 warehouseStock={warehouseStock}
                 movementType={movementType}
+                disabled={submitting}
+                driverSelected={Boolean(driverId)}
+                driverStockAvailable={driverStockAvailable}
+                driverStockProduct={driverStockByProductId.get(item.productId) ?? null}
               />
             ))}
           </div>
@@ -563,21 +595,34 @@ export function WarehouseTransferForm({
         </button>
       </form>
 
-      <aside className="h-fit rounded-2xl border border-latte-200 bg-crema-0 p-5">
-        <h2 className="font-semibold text-espresso-950">Custody movement</h2>
+      <aside className="grid h-fit min-w-0 gap-4">
+        <section className="rounded-2xl border border-latte-200 bg-crema-0 p-5">
+          <h2 className="font-semibold text-espresso-950">Custody movement</h2>
 
-        <div className="mt-5 grid gap-3">
-          <CustodyBox label="From" value={sourceLabel} />
+          <div className="mt-5 grid gap-3">
+            <CustodyBox label="From" value={sourceLabel} />
 
-          <div className="text-center text-xl text-copper-600">↓</div>
+            <div className="text-center text-xl text-copper-600">↓</div>
 
-          <CustodyBox label="To" value={destinationLabel} />
-        </div>
+            <CustodyBox label="To" value={destinationLabel} />
+          </div>
 
-        <p className="mt-5 text-xs leading-5 text-steam-400">
-          Each product creates its own immutable inventory movement. A
-          multi-product transfer is recorded atomically.
-        </p>
+          <p className="mt-5 text-xs leading-5 text-steam-400">
+            Each product creates its own immutable inventory movement. A
+            multi-product transfer is recorded atomically.
+          </p>
+        </section>
+
+        <DriverInventoryStockCard
+          key={driverId}
+          driverId={driverId}
+          driverName={driverName}
+          data={driverStock}
+          error={driverStockError}
+          isLoading={isDriverStockLoading}
+          onRefresh={refreshDriverStock}
+          disabled={submitting}
+        />
       </aside>
     </div>
   );
@@ -593,6 +638,10 @@ function TransferProductCard({
   onRemove,
   warehouseStock,
   movementType,
+  disabled,
+  driverSelected,
+  driverStockAvailable,
+  driverStockProduct,
 }: {
   item: TransferItemState;
   index: number;
@@ -603,6 +652,10 @@ function TransferProductCard({
   onRemove: () => void;
   warehouseStock: WarehouseStockOverview | null;
   movementType: WarehouseTransferType;
+  disabled: boolean;
+  driverSelected: boolean;
+  driverStockAvailable: boolean;
+  driverStockProduct: DriverTransferStockProduct | null;
 }) {
   const product =
     products.find((candidate) => candidate.id === item.productId) ?? null;
@@ -632,8 +685,19 @@ function TransferProductCard({
           (isWarehouseIssue ? -1 : 1) * Math.round(normalizedQuantity * 1000)) /
         1000;
 
+  const currentDriverQuantity =
+    driverStockAvailable && driverStockProduct?.baseUnit === product?.base_unit
+      ? driverStockProduct?.expectedQuantity ?? null
+      : null;
+
+  const projectedDriverQuantity = getProjectedDriverQuantity(
+    currentDriverQuantity,
+    normalizedQuantity,
+    movementType,
+  );
+
   return (
-    <div className="rounded-2xl border border-latte-200 bg-latte-50 p-4 sm:p-5">
+    <fieldset disabled={disabled} className="min-w-0 rounded-2xl border border-latte-200 bg-latte-50 p-4 sm:p-5">
       <div className="flex items-center justify-between gap-4">
         <div className="text-sm font-semibold text-espresso-950">
           Product {index + 1}
@@ -817,18 +881,74 @@ function TransferProductCard({
               )}
             </div>
           )}
+
+          {driverSelected ? (
+            <div className="mt-3 rounded-xl border border-latte-200 bg-crema-0 p-4">
+              {!driverStockAvailable ? (
+                <p className="text-xs text-steam-400">
+                  Current driver inventory is unavailable while loading or after a failed refresh.
+                </p>
+              ) : driverStockProduct?.unitMismatch ||
+                (driverStockProduct && driverStockProduct.baseUnit !== product.base_unit) ? (
+                <p className="text-xs font-medium text-amber-800">
+                  Driver stock has a unit mismatch. Verify product configuration and reconcile stock.
+                </p>
+              ) : currentDriverQuantity === null ? (
+                <p className="text-xs text-amber-800">
+                  Driver stock is not reconciled. A reliable projected balance is unavailable.
+                </p>
+              ) : (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-steam-400">Current driver stock</p>
+                      <p className="mt-1 font-semibold tabular-nums text-espresso-950">
+                        {formatQuantity(currentDriverQuantity)} {product.base_unit}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-steam-400">Projected driver stock</p>
+                      <p className={`mt-1 font-semibold tabular-nums ${
+                        projectedDriverQuantity !== null && projectedDriverQuantity < 0
+                          ? "text-amber-800"
+                          : "text-espresso-950"
+                      }`}>
+                        {projectedDriverQuantity === null
+                          ? "—"
+                          : `${formatQuantity(projectedDriverQuantity)} ${product.base_unit}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {projectedDriverQuantity !== null && projectedDriverQuantity < 0 ? (
+                    <p className="mt-3 text-xs font-medium text-amber-800">
+                      This transfer would leave a negative expected driver balance.
+                      Verify the physical stock and reconcile any discrepancy.
+                    </p>
+                  ) : (
+                    <p className="mt-3 text-xs text-steam-400">
+                      Projected driver balance is an estimate.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          ) : null}
         </>
       ) : null}
-    </div>
+    </fieldset>
   );
 }
 
 function TransferTypeButton({
   active,
+  disabled,
   onClick,
   children,
 }: {
   active: boolean;
+  disabled: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -836,8 +956,9 @@ function TransferTypeButton({
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       className={[
-        "rounded-lg px-3 py-2.5 text-sm font-medium transition",
+        "rounded-lg px-3 py-2.5 text-sm font-medium transition disabled:opacity-50",
         active
           ? "bg-crema-0 text-espresso-950 shadow-sm"
           : "text-steam-400 hover:text-espresso-950",
